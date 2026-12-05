@@ -5,8 +5,8 @@ Source data:
   UniProt proteome UP000000625 (E. coli K-12, https://www.uniprot.org/proteomes/UP000000625),
   as a TSV with the columns Entry, Reviewed, Entry Name, Protein names, Gene Names,
   Organism, Length, Catalytic activity, Sequence, EC number. Not shipped (CC BY 4.0, but
-  UniProt changes between releases): download it as described in REBUILD_INSTRUCTIONS.md and pass it
-  with --uniprot. The released db/ecoli.csv comes from the 2026-04-20 download.
+  UniProt changes between releases): see DATA_SOURCES.md for where to get the
+  2026-04-20 file and pass it with --uniprot. The released db/ecoli.csv comes from the 2026-04-20 download.
 
 Data files shipped with this script (see REBUILD_INSTRUCTIONS.md for how each was made):
   data/ecmdb_name_map.csv        UniProt compound name -> ECMDB compound name
@@ -14,7 +14,9 @@ Data files shipped with this script (see REBUILD_INSTRUCTIONS.md for how each wa
   data/smiles_source_labels.csv  compound name -> where its SMILES came from
   data/enzyme_names.csv          short enzyme names (FabA, FabZ, ...) for 70 rows
   data/dropped_rows.csv          14 UniProt rows removed by hand
-  data/added_rows.csv            54 hand-curated / inferred FAS rows, with their row number
+  data/added_rows_public.csv     40 hand-curated / inferred FAS rows, with their row number
+  data/bkms12836_derived_rows.csv  14 TesA rows generalised from BKMS-react record 12836; the
+                                 record's own text is a placeholder, filled from your BKMS file
   data/row_exceptions.csv        18 cells that differ from the per-name tables
 
 Steps:
@@ -26,8 +28,8 @@ Steps:
   5. Write ecoli.csv; with --check, compare it with a released file.
 
 Usage:
-  python build_ecoli_csv.py --uniprot uniprotkb_proteome_UP000000625_2026_04_20_with_catalytic_activity.tsv.gz --out ecoli.csv
-  python build_ecoli_csv.py --uniprot <same file> --out ecoli.csv --check ../../ecoli.csv
+  Normally run through db/rebuild_databases.py. Directly:
+  python build_ecoli_csv.py --uniprot <UniProt TSV.gz> --bkms Reactions_BKMS.tar.gz --out ecoli.csv
 """
 
 from __future__ import annotations
@@ -36,6 +38,7 @@ import argparse
 import csv
 import gzip
 import hashlib
+import importlib.util
 import io
 import json
 import re
@@ -57,6 +60,9 @@ EC_IN_NAME = re.compile(r"\(EC\s+([^)]+?)\)")
 PARENTHESES = re.compile(r"\(([^()]*)\)")
 BRACKETS = re.compile(r"\[([^\[\]]*?)\]")
 SPACES = re.compile(r"\s+")
+BKMS_RECORD_ID = "12836"
+BKMS_PLACEHOLDER = "{BKMS_12836_REACTION}"
+
 PLUS = re.compile(r"\s+\+\s+")
 COEFFICIENT = re.compile(r"^\s*(\d+)\s+(.+?)\s*$")
 LABEL_COEFFICIENT = re.compile(r"^(?:\d+|n)\s+")
@@ -243,7 +249,16 @@ def read_table(name: str) -> list[dict]:
         return list(csv.DictReader(f))
 
 
-def load_tables() -> dict:
+def added_rows(bkms_reaction: str) -> list[dict]:
+    """The hand-added rows, with the BKMS record text filled into the 14 rows derived from it."""
+    derived = read_table("bkms12836_derived_rows.csv")
+    text = json.dumps(bkms_reaction, ensure_ascii=False)[1:-1]
+    for row in derived:
+        row["meta"] = row["meta"].replace(BKMS_PLACEHOLDER, text)
+    return read_table("added_rows_public.csv") + derived
+
+
+def load_tables(bkms_reaction: str) -> dict:
     labels = read_table("smiles_source_labels.csv")
     exceptions: dict[str, list[dict]] = {}
     for ex in read_table("row_exceptions.csv"):
@@ -255,7 +270,7 @@ def load_tables() -> dict:
         "acp": {r["name"]: json.loads(r["acp_ppant_proxy"]) for r in labels if r["acp_ppant_proxy"]},
         "enzyme": {r["index"]: r["enzyme"] for r in read_table("enzyme_names.csv")},
         "dropped": {r["index"] for r in read_table("dropped_rows.csv")},
-        "added": read_table("added_rows.csv"),
+        "added": added_rows(bkms_reaction),
         "exceptions": exceptions,
     }
 
@@ -274,6 +289,25 @@ def build(tables: dict, uniprot: Path) -> list[dict]:
     for added in sorted(tables["added"], key=lambda r: int(r["row_number"])):
         out.insert(int(added["row_number"]) - 1, {c: added[c] for c in COLUMNS})
     return out
+
+
+def read_bkms_reaction(path: Path) -> str:
+    """Reaction text of BKMS record 12836 in the user's own BKMS download."""
+    spec = importlib.util.spec_from_file_location("build_db_csv", HERE.parent / "db_csv" / "build_db_csv.py")
+    db_csv = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(db_csv)
+    for record in db_csv.read_bkms(path):
+        if record["ID"] == BKMS_RECORD_ID:
+            return record["Reaction"].strip()
+    raise SystemExit(f"BKMS record {BKMS_RECORD_ID} not found in {path}")
+
+
+def to_csv_bytes(rows: list[dict]) -> bytes:
+    buffer = io.StringIO(newline="")
+    writer = csv.DictWriter(buffer, fieldnames=COLUMNS, lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(rows)
+    return buffer.getvalue().encode("utf-8")
 
 
 # ---------------------------------------------------------------- check
@@ -297,17 +331,14 @@ def compare(rows: list[dict], released: Path) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description="Build BEES ecoli.csv from UniProt.")
     ap.add_argument("--uniprot", type=Path, required=True,
-                    help="UniProt TSV.gz with catalytic activity (see REBUILD_INSTRUCTIONS.md for the download)")
+                    help="UniProt TSV.gz with catalytic activity (see DATA_SOURCES.md)")
+    ap.add_argument("--bkms", type=Path, required=True, help="Reactions_BKMS.tar.gz (or the extracted .csv)")
     ap.add_argument("--out", type=Path, default=Path("ecoli.csv"))
     ap.add_argument("--check", type=Path, help="released ecoli.csv to compare with")
     args = ap.parse_args()
 
-    rows = build(load_tables(), args.uniprot)
-    buffer = io.StringIO(newline="")
-    writer = csv.DictWriter(buffer, fieldnames=COLUMNS, lineterminator="\n")
-    writer.writeheader()
-    writer.writerows(rows)
-    data = buffer.getvalue().encode("utf-8")
+    rows = build(load_tables(read_bkms_reaction(args.bkms)), args.uniprot)
+    data = to_csv_bytes(rows)
     args.out.write_bytes(data)
     print(f"Wrote {args.out} ({len(rows)} rows), SHA-256 {hashlib.sha256(data).hexdigest()}")
 

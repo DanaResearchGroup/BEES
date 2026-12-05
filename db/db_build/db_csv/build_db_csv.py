@@ -129,8 +129,12 @@ def bkms_to_db_row(bkms: dict, smiles: dict[str, str]) -> dict | None:
 
 
 def load_smiles(path: Path) -> dict[str, str]:
+    """Compound name -> SMILES. The table is keyed by BKMS names, so it is not shipped."""
+    if not path.is_file():
+        print(f"No SMILES table at {path}: db.csv is written without SMILES (see fetch_smiles.py)")
+        return {}
     with path.open(newline="", encoding="utf-8") as f:
-        return {row["name"]: row["smiles"] for row in csv.DictReader(f)}
+        return {row["name"]: row["smiles"] for row in csv.DictReader(f) if row["smiles"]}
 
 
 def load_curated(path: Path) -> list[dict]:
