@@ -76,7 +76,7 @@ R_KJ = 8.314462618e-3        # kJ / (mol K)
 DYNAMIC_FRAC = 0.5           # t* = time baseline PE reaches this fraction of final
 TOP_N = 10
 
-BARE = False
+BARE = True
 END_TIME_OVERRIDE = None
 N_JOBS = max(1, (os.cpu_count() or 2) - 1)
 
@@ -452,7 +452,7 @@ def _baseline_ki_uM(rxns):
     return float("nan")
 
 
-def _style_legend(ax, fontsize=9):
+def _style_legend(ax, fontsize=11):
     ax.legend(
         loc="best",
         ncol=2,
@@ -575,21 +575,34 @@ def ki_timecourse(enlarger, model, t_star, enzyme="FabH", out_stem=None, panel_l
             color="black", s=28, zorder=5,
             label="Experimental",
         )
-    ax.set_xlabel("Time (min)")
-    ax.set_ylabel("PE (µM)")
+    ax.set_xlabel("Time (min)", fontsize=14)
+    ax.set_ylabel("PE (µM)", fontsize=14)
+    ax.tick_params(labelsize=12)
     if not BARE:
         ax.set_title(
-            f"{enzyme} feedback Ki: PE(t) shape/timing\n"
-            f"(S_Ki at fixed t*={t_star:.0f}s = {s_ki:.3f}; "
-            f"dotted = no {enzyme} feedback, other Ki held)"
+            rf"{enzyme} feedback $K_i$: "
+            rf"$S_{{K_i}}$={s_ki:.3f} at $t^{{*}}$={t_star:.0f} s",
+            fontsize=15,
+            loc="center",
+            pad=10,
         )
-    _style_legend(ax, fontsize=9)
+    if panel_letter:
+        ax.text(
+            -0.08,
+            1.02,
+            f"({panel_letter})",
+            transform=ax.transAxes,
+            fontsize=16,
+            fontweight="bold",
+            va="bottom",
+            ha="right",
+        )
+    _style_legend(ax, fontsize=11)
     ax.grid(True, linestyle=":", alpha=0.5)
-    fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.94))
-    _panel_letter(fig, panel_letter)
+    fig.tight_layout()
     for ext in ("png", "pdf"):
         path = f"{out_stem}.{ext}"
-        fig.savefig(path, dpi=150, bbox_inches="tight")
+        fig.savefig(path, dpi=200, bbox_inches="tight")
         print(f"wrote {path}")
     plt.close(fig)
     return s_ki
@@ -692,23 +705,25 @@ def _tornado(ax, rows, xlabel, title, panel_letter=None, rids=None):
     y = np.arange(len(labels))
     ax.barh(y, vals, color=colors, edgecolor="black", linewidth=0.4, height=0.7)
     ax.set_yticks(y)
-    ax.set_yticklabels(labels, fontsize=9)
-    ax.tick_params(axis="x", labelsize=9)
+    ax.set_yticklabels(labels, fontsize=12)
+    ax.tick_params(axis="x", labelsize=13)
     ax.axvline(0.0, color="black", linewidth=0.8)
     ax.grid(axis="x", linestyle=":", alpha=0.5)
-    ax.set_xlabel(xlabel, fontsize=10)
+    ax.set_xlabel(xlabel, fontsize=15)
     if not BARE:
-        ax.set_title(title, fontsize=10)
+        # Centered title so it cannot collide with the upper-left panel letter.
+        ax.set_title(title, fontsize=15, loc="center", pad=10)
     if panel_letter:
+        # Left of the long reaction labels (tornado left margin ~0.42), outside axes.
         ax.text(
-            -0.02,
-            1.03,
+            -0.52,
+            1.02,
             f"({panel_letter})",
             transform=ax.transAxes,
-            fontsize=12,
+            fontsize=16,
             fontweight="bold",
             va="bottom",
-            ha="left",
+            ha="right",
         )
     return panel_letter
 
@@ -782,28 +797,25 @@ def make_figure(kcat_rows, km_rows, dg_rows, t_star, write_csv=True):
             _save_tornado_csv(stem, rows)
 
     xlabel_kcat = r"$d\ln(\mathrm{PE})\,/\,d\ln(k_{\mathrm{cat}})$"
-    xlabel_km = r"$d\ln(\mathrm{PE})\,/\,d\ln(K_m)$"
-    xlabel_dg = r"$d\ln(\mathrm{PE})\,/\,d(\Delta G^{\circ\prime})\ \mathrm{mol}/\mathrm{kJ}$"
-    title_kcat = (
-        f"kcat sensitivity at fixed t*={t_star:.0f}s "
-        f"({int(DYNAMIC_FRAC * 100)}% of baseline final)"
-    )
-    title_km = f"Km sensitivity at fixed t*={t_star:.0f}s"
-    title_dg = f"Thermodynamic sensitivity at fixed t*={t_star:.0f}s"
+    xlabel_km = r"$d\ln(\mathrm{PE})\,/\,d\ln(K_{m})$"
+    xlabel_dg = r"$d\ln(\mathrm{PE})\,/\,d\Delta G^{\circ\prime}\ (\mathrm{mol}\,\mathrm{kJ}^{-1})$"
+    title_kcat = rf"$k_{{\mathrm{{cat}}}}$ sensitivity at fixed $t^{{*}}$={t_star:.0f} s"
+    title_km = rf"$K_{{m}}$ sensitivity at fixed $t^{{*}}$={t_star:.0f} s"
+    title_dg = rf"$\Delta G^{{\circ\prime}}$ sensitivity at fixed $t^{{*}}$={t_star:.0f} s"
 
     rids = _sbml_reaction_ids()
     _save_label_key(f"{OUT_STEM}_label_key", (kcat_rows, km_rows, dg_rows), rids)
 
     # Drawn at final print width (~6.5 in) so 9 pt labels stay 9 pt.
-    fig, axes = plt.subplots(2, 1, figsize=(6.5, 7.5), sharex=False)
+    fig, axes = plt.subplots(2, 1, figsize=(6.8, 7.8), sharex=False)
     _tornado(axes[0], kcat_rows, xlabel_kcat, title_kcat, panel_letter="A", rids=rids)
     _tornado(axes[1], km_rows, xlabel_km, title_km, panel_letter="B", rids=rids)
-    fig.subplots_adjust(left=0.40, right=0.97, top=0.95, bottom=0.07, hspace=0.38)
+    fig.subplots_adjust(left=0.42, right=0.97, top=0.94, bottom=0.08, hspace=0.42)
     _save_tornado_png_pdf(fig, f"{OUT_STEM}_kcat_km")
 
-    fig, ax = plt.subplots(figsize=(6.5, 3.8))
+    fig, ax = plt.subplots(figsize=(6.8, 4.0))
     _tornado(ax, dg_rows, xlabel_dg, title_dg, rids=rids)
-    fig.subplots_adjust(left=0.40, right=0.97, top=0.93, bottom=0.14)
+    fig.subplots_adjust(left=0.42, right=0.97, top=0.90, bottom=0.16)
     _save_tornado_png_pdf(fig, f"{OUT_STEM}_dgr")
 
 
@@ -812,7 +824,8 @@ def replot_tornado_from_csv(t_star=None):
     kcat_rows = _load_tornado_csv(f"{OUT_STEM}_kcat")
     km_rows = _load_tornado_csv(f"{OUT_STEM}_km")
     dg_rows = _load_tornado_csv(f"{OUT_STEM}_dgr")
-    make_figure(kcat_rows, km_rows, dg_rows, t_star=t_star or 0.0, write_csv=False)
+    # Default t* from the locked production sensitivity README (50% of final PE).
+    make_figure(kcat_rows, km_rows, dg_rows, t_star=t_star if t_star is not None else 440.7, write_csv=False)
 
 
 def _print_table(name, rows):
@@ -906,9 +919,10 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--bare",
-        action="store_true",
+        action=argparse.BooleanOptionalAction,
+        default=True,
         help="Drop figure/panel titles (paper figures; caption carries them). "
-        "Ki legends still drawn.",
+        "On by default; use --no-bare to draw titles. Ki legends still drawn.",
     )
     parser.add_argument(
         "--end-time",
