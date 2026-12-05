@@ -19,9 +19,11 @@ from bees.core_edge_model import CoreEdgeModel, RateLawOptions
 from bees.enzyme_sharing import PartitionCompetition, format_sharing_terms
 from bees.flux_calculator import (
     compute_mm_rate_and_den,
+    DEPLETION_GATE_KM,
     compute_reversible_mm_rate_and_den,
     format_rate_law,
     has_complete_explicit_product_kms,
+    missing_km_reactants,
     rate_law_spec,
 )
 from bees.conservator import Conservator
@@ -217,6 +219,43 @@ class _VectorizedRHS:
                 self._fb_ki_mat[j, :nj] = kis
                 self._fb_hill_mat[j, :nj] = hs
 
+        # Depletion gate (see missing_km_reactants). Vectorized reactions are gated here;
+        # the overlay rate functions gate themselves.
+        constant_lc = {
+            lab.lower().strip() for lab, fixed in zip(species_labels, constant_mask) if fixed
+        }
+        overlay = set(reversible_indices) | set(product_inhibited_indices)
+        gate_idx_list: List[List[int]] = []
+        gated: List[Tuple[object, List[str]]] = []
+        overlay_aliases: Dict[int, List[Tuple[str, int]]] = {}
+        for j, rxn in enumerate(reactions):
+            idxs: List[int] = []
+            names: List[str] = []
+            if rxn.rate_law is not None:
+                for label in missing_km_reactants(rxn, constant_lc):
+                    lc = label.lower().strip()
+                    idx = label_to_idx.get(alias_to_model_label.get(lc, lc), label_to_idx.get(lc))
+                    if idx is None or constant_mask[idx]:
+                        continue
+                    idxs.append(idx)
+                    names.append(label)
+                    if j in overlay and lc not in label_to_idx:
+                        overlay_aliases.setdefault(j, []).append((lc, idx))
+            if names:
+                gated.append((rxn, names))
+            gate_idx_list.append([] if j in overlay else idxs)
+        G = max((len(p) for p in gate_idx_list), default=0)
+        self._has_gate = G > 0
+        # Pad: dummy conc 1.0 with K = 0 -> factor 1.
+        self._gate_idx_mat = np.full((n_rx, G), fill_value=n_sp, dtype=np.int32)
+        self._gate_km_mat = np.zeros((n_rx, G), dtype=np.float64)
+        for j, idxs in enumerate(gate_idx_list):
+            self._gate_idx_mat[j, :len(idxs)] = idxs
+            self._gate_km_mat[j, :len(idxs)] = DEPLETION_GATE_KM
+        self._constant_lc = constant_lc
+        self._overlay_aliases = overlay_aliases
+        self.depletion_gated = gated
+
         rows, cols, data = [], [], []
         for j, rxn in enumerate(reactions):
             for sp_label, coeff in rxn.stoichiometry.items():
@@ -376,13 +415,17 @@ class _VectorizedRHS:
                             for i, lab in enumerate(self._species_labels)
                         }
                         v[col, k], d = compute_reversible_mm_rate_and_den(
-                            rxn, conc_k, self._enzyme_conc_map
+                            rxn, self._with_aliases(col, conc_k, y[:, k]),
+                            self._enzyme_conc_map, self._constant_lc,
                         )
                         if den is not None:
                             den[col, k] = d
             else:
                 for col, rxn in zip(self._reversible_indices, self._reversible_reactions):
-                    v[col], d = compute_reversible_mm_rate_and_den(rxn, conc, self._enzyme_conc_map)
+                    v[col], d = compute_reversible_mm_rate_and_den(
+                        rxn, self._with_aliases(col, conc, y),
+                        self._enzyme_conc_map, self._constant_lc,
+                    )
                     if den is not None:
                         den[col] = d
 
@@ -395,12 +438,18 @@ class _VectorizedRHS:
                             lab.lower().strip(): float(y[i, k])
                             for i, lab in enumerate(self._species_labels)
                         }
-                        v[col, k], d = compute_mm_rate_and_den(rxn, conc_k, self._enzyme_conc_map)
+                        v[col, k], d = compute_mm_rate_and_den(
+                            rxn, self._with_aliases(col, conc_k, y[:, k]),
+                            self._enzyme_conc_map, self._constant_lc,
+                        )
                         if den is not None:
                             den[col, k] = d
             else:
                 for col, rxn in zip(self._product_inhibited_indices, self._product_inhibited_reactions):
-                    v[col], d = compute_mm_rate_and_den(rxn, conc, self._enzyme_conc_map)
+                    v[col], d = compute_mm_rate_and_den(
+                        rxn, self._with_aliases(col, conc, y),
+                        self._enzyme_conc_map, self._constant_lc,
+                    )
                     if den is not None:
                         den[col] = d
 
@@ -415,10 +464,23 @@ class _VectorizedRHS:
                 hill = self._fb_hill_mat
             v = v / (1.0 + np.sum((c / ki) ** hill, axis=1))
 
+        if self._has_gate:
+            g = np.maximum(y_ext[self._gate_idx_mat], 0.0)
+            km_g = self._gate_km_mat[:, :, np.newaxis] if is_mat else self._gate_km_mat
+            # Pad entries are 1/(1 + 0); real entries are s/(s + K).
+            v = v * np.prod(g / (g + km_g), axis=1)
+
         if sharing:
             v = v * self._competition_c(y_ext, den, v.shape)
 
         return v, den
+
+    def _with_aliases(self, col: int, conc: Dict[str, float], y: np.ndarray) -> Dict[str, float]:
+        """``conc`` plus the reactant spellings a gated overlay reaction looks up."""
+        aliases = self._overlay_aliases.get(col)
+        if not aliases:
+            return conc
+        return {**conc, **{lc: float(y[idx]) for lc, idx in aliases}}
 
     def compute_dydt(self, y: np.ndarray) -> np.ndarray:
         """dydt = S @ v(y) with edge isolation for the integrator."""
@@ -489,6 +551,24 @@ class ODESimulator:
         self.model = model
         self.logger = logger
         self.options = rate_law_options_of(model, logger)
+
+    def _warn_depletion_gates(self, rhs: "_VectorizedRHS") -> None:
+        """Log each depletion-gated reaction once per model."""
+        if not self.logger or not rhs.depletion_gated:
+            return
+        seen = getattr(self.model, "_depletion_gate_warned", None)
+        if seen is None:
+            seen = self.model._depletion_gate_warned = set()
+        for rxn, labels in rhs.depletion_gated:
+            sig = reaction_signature(rxn)
+            if sig in seen:
+                continue
+            seen.add(sig)
+            self.logger.warning(
+                f"{rxn.enzyme_label}: {' + '.join(rxn.reactant_labels)} -> "
+                f"{' + '.join(rxn.product_labels)} has no Km for {', '.join(labels)}; "
+                f"rate multiplied by s/(s + {DEPLETION_GATE_KM:g} mM) so it stops at depletion"
+            )
 
     @staticmethod
     def _concentrations_nonnegative(y: np.ndarray) -> np.ndarray:
@@ -595,7 +675,8 @@ class ODESimulator:
             n_core_reactions=len(self.model.core_reactions),
             options=self.options,
         )
-        conservator = Conservator(species_labels)
+        self._warn_depletion_gates(rhs)
+        conservator = Conservator(species_labels, logger=self.logger)
 
         if self.logger:
             self.logger.debug(
@@ -697,7 +778,8 @@ class ODESimulator:
             n_core_reactions=n_core_rxns,
             options=self.options,
         )
-        conservator = Conservator(species_labels)
+        self._warn_depletion_gates(rhs)
+        conservator = Conservator(species_labels, logger=self.logger)
 
         # dlnaccum signature is reaction_signature (includes enzyme).
         edge_rxn_sigs: List[Tuple[str, Tuple[str, ...], Tuple[str, ...]]] = []
@@ -1065,6 +1147,7 @@ class ODESimulator:
             constant_mask[sp.label.lower().strip()] = sp.constant
         for sp in self.model.edge_species:
             constant_mask[sp.label.lower().strip()] = False
+        constant_lc_set = {lc for lc, fixed in constant_mask.items() if fixed}
 
         lines: List[str] = []
         lines.append("=" * 80)
@@ -1099,7 +1182,7 @@ class ODESimulator:
                 s for s, c in rxn.stoichiometry.items() if c > 0
             )
             td = getattr(rxn, "thermo", None)
-            spec = rate_law_spec(rxn, enzyme_map)
+            spec = rate_law_spec(rxn, enzyme_map, constant_lc_set)
             _is_rev = spec.form == "reversible"
             arrow = "<=>" if _is_rev else "->"
             lines.append(f"R{r_idx}: {reactants} {arrow} {products}")

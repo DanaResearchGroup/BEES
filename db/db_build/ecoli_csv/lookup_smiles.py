@@ -10,7 +10,7 @@ the first tier that answers wins:
   2. a short hard-coded list (water, H+, O2, CO2, phosphate, ...) -> HARDCODED
   3. ECMDB 2015 (name / IUPAC / traditional name), trying the name
      without "(in)"/"(out)" and without a charge such as "(+)"   -> ECMDB
-  4. the db.csv SMILES table (../db_csv/data/compound_smiles.csv) -> DB_CSV
+  4. the db.csv SMILES table (../db_csv/data/compound_smiles.csv, not distributed) -> DB_CSV
   5. with --pubchem: PubChem name search                          -> PUBCHEM
   otherwise NOT_FOUND.
 

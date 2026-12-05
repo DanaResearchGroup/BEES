@@ -69,8 +69,13 @@ class FeedbackInhibition(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+# The serial number may be "-" (incomplete EC). Reaction generation then uses only the
+# database rows whose enzyme name matches the enzyme label.
+EC_PATTERN = r"^EC \d+\.\d+\.\d+\.(\d+|-)$"
+
+
 class Enzyme(Species):
-    ecnumber: Optional[Union[constr(pattern=r"^EC \d+\.\d+\.\d+\.\d+$"), List[constr(pattern=r"^EC \d+\.\d+\.\d+\.\d+$")]]] = None
+    ecnumber: Optional[Union[constr(pattern=EC_PATTERN), List[constr(pattern=EC_PATTERN)]]] = None
     amino_acid_sequence: Optional[str] = None
     feedback_inhibition: Optional[FeedbackInhibition] = None
 

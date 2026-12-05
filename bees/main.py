@@ -245,6 +245,9 @@ class BEES():
                 summary_path = reaction_generator.export_reactions_summary(
                     core_rxn_ids=core_ids,
                     reaction_id_by_sig=enlarger._reaction_id_by_sig,
+                    constant_species={
+                        s.label for s in enlarger_result.model.core_species if s.constant
+                    },
                 )
                 self.logger.info(f"Exported reaction summary to: {summary_path}")
 
@@ -344,7 +347,7 @@ class BEES():
 
 _DB_REBUILD_HINT = (
     "Database CSVs are not stored in git. Rebuild them first; see "
-    "db/db_build/*/REBUILD_INSTRUCTIONS.md (or the Database section in README.md)."
+    "python db/rebuild_databases.py (see the Database section in README.md)."
 )
 
 

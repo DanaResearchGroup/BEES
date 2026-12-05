@@ -692,7 +692,11 @@ class EnlargerExporter:
 
             kl = sbml_rxn.createKineticLaw()
 
-            spec = rate_law_spec(rxn, enzyme_conc_map)
+            spec = rate_law_spec(
+                rxn,
+                enzyme_conc_map,
+                [sd.label for sd in species_list if getattr(sd, "constant", False)],
+            )
 
             def _new_param(pid: str, name: str, value: float) -> str:
                 base, n = pid, 2

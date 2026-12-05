@@ -73,7 +73,7 @@ def main() -> None:
                                                  and r["enzyme"] == e["enzyme"]
                                                  and json.loads(r["compound_smiles"]) == json.loads(e["compound_smiles"])
                                                  for r in rows)
-                           for e in read("added_rows.csv")],
+                           for e in read("added_rows_public.csv") + read("bkms12836_derived_rows.csv")],
         "row_exceptions.csv": [lambda rows, e=e: any(r["index"] == e["index"]
                                                      and cell(r, e["field"], e["key"]) == (json.loads(e["value"]) if e["value"] else None)
                                                      for r in rows)

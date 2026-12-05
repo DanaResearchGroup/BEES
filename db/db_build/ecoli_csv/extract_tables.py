@@ -105,11 +105,24 @@ def main() -> None:
                 [[r["index"], r["Entry"], r["reaction"]] for r in rows if r["index"] not in by_index])
     added = [[i] + [r[c] for c in b.COLUMNS]
              for i, r in enumerate(released, 1) if r["index"] not in built_index]
-    write_table("added_rows.csv", ["row_number"] + b.COLUMNS, added)
+    # Rows derived from the BKMS record keep a placeholder instead of the record's text
+    meta_at = 1 + b.COLUMNS.index("meta")
+    public, derived, bkms_text = [], [], ""
+    for row in added:
+        meta = json.loads(row[meta_at])
+        anchor = meta.get("inferred_from") or meta.get("chain_expansion", {}).get("anchor") or {}
+        if b.BKMS_RECORD_ID not in f"{anchor.get('id')} {anchor.get('row_id')}":
+            public.append(row)
+            continue
+        bkms_text = anchor.get("reaction") or anchor["template_reaction"]
+        row[meta_at] = row[meta_at].replace(json.dumps(bkms_text, ensure_ascii=False)[1:-1], b.BKMS_PLACEHOLDER)
+        derived.append(row)
+    write_table("added_rows_public.csv", ["row_number"] + b.COLUMNS, public)
+    write_table("bkms12836_derived_rows.csv", ["row_number"] + b.COLUMNS, derived)
 
     # Cells the per-name tables do not explain
     write_table("row_exceptions.csv", ["index", "field", "key", "value"], [])
-    tables = b.load_tables()
+    tables = b.load_tables(bkms_text)
     exceptions = []
     for row in rows:
         ref = by_index.get(row["index"])

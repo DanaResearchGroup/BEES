@@ -1,5 +1,10 @@
 # Rebuild `db/db.csv` (BEES general reaction database)
 
+> The normal way to build is `python db/rebuild_databases.py` (see the README, "Database").
+> `data/compound_smiles.csv` is keyed by BKMS compound names and is **not distributed**;
+> without it `db.csv` is built without SMILES. Regenerate it with `fetch_smiles.py`.
+> Sources and licences: [DATA_SOURCES.md](../../../DATA_SOURCES.md).
+
 `build_db_csv.py` rebuilds `db/db.csv` from the BKMS-react download. **Default
 is BKMS-only** (37,119 rows with an EC number; SHA-256
 `942cb60c...51c6c4bf`). Standard-library Python 3.10+, no internet.
@@ -61,15 +66,3 @@ when the SHA-256 matches `4ab531f5...481586e`.
   protein] -> `C(CO)C(=O)S`. They are kept because the paper version used them.
 - The FAS case study uses `database.name: ecoli` (`db/ecoli.csv`), not this general file.
   Removing the 56 curated rows does not change FAS paper figures.
-
-## Recover the v1.0.0 file without BKMS
-
-`db/db.csv` is gitignored. The v1.0.0 file (with the 56 curated rows) is the blob at
-`7eb568f^`. From the repo root:
-
-```bash
-git show 7eb568f^:db/db.csv > db/db.csv
-sha256sum db/db.csv
-```
-
-This overwrites the local file. The hash must start `4ab531f5`.

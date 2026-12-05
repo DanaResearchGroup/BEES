@@ -54,7 +54,8 @@ species:
 enzymes:
   - label: Hexokinase
     concentration: 1e-6
-    ## ecnumber (optional): "EC x.x.x.x", or a list of them for a multi-function enzyme
+    ## ecnumber (optional): "EC x.x.x.x", or a list of them for a multi-function enzyme.
+    ## "EC x.x.x.-" is allowed when the label is the enzyme's name or entry name in the database
     ecnumber: EC 2.7.1.1
     reactive: true
     ## amino_acid_sequence (optional): uppercase 1-letter amino acids only

@@ -4,11 +4,15 @@
 
 import math
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Optional, Set, Tuple
+from typing import Callable, Collection, Dict, List, Optional, Set, Tuple
 
 from bees.cofactors import is_rate_law_exempt_cofactor, is_thermo_omitted_species
 from bees.reaction_generator import GeneratedReaction
 from bees.thermodynamics import STANDARD_CONCENTRATION_MM
+
+
+# Km of the depletion gate s/(s + K) (mM). See missing_km_reactants.
+DEPLETION_GATE_KM = 1e-6
 
 
 @dataclass
@@ -69,10 +73,50 @@ def has_complete_explicit_product_kms(reaction: GeneratedReaction) -> bool:
     return all(explicit_product_km(reaction, p) is not None for p in required)
 
 
+def missing_km_reactants(
+    reaction: GeneratedReaction, constant_species: Collection[str] = ()
+) -> List[str]:
+    """
+    Consumed reactants that can run out but have no usable Km.
+
+    The rate laws treat such a reactant as saturating, which alone would keep consuming
+    it below zero. Their rates are therefore multiplied by s/(s + DEPLETION_GATE_KM),
+    outside the denominator. Constant species and H2O/H+/Mg2+ cannot run out.
+    """
+    if reaction.kinetics is None:
+        return []
+    constant = {str(c).lower().strip() for c in constant_species}
+    missing = []
+    for reactant in reaction.reactant_labels:
+        if reactant.lower().strip() in constant or is_thermo_omitted_species(reactant):
+            continue
+        km = _km_for(reaction, reactant)
+        if (km is None or km <= 0) and reactant not in missing:
+            missing.append(reactant)
+    return missing
+
+
+def _depletion_gate(
+    reaction: GeneratedReaction,
+    concentrations: Dict[str, float],
+    constant_species: Collection[str],
+) -> float:
+    """Product of s/(s + DEPLETION_GATE_KM) over missing_km_reactants present in ``concentrations``."""
+    gate = 1.0
+    for label in missing_km_reactants(reaction, constant_species):
+        s_conc = concentrations.get(label.lower().strip())
+        if s_conc is None:
+            continue
+        s_conc = max(s_conc, 0.0)
+        gate *= s_conc / (s_conc + DEPLETION_GATE_KM)
+    return gate
+
+
 def _compute_mm_rate_legacy(
     reaction: GeneratedReaction,
     concentrations: Dict[str, float],
     v_max_eff: float,
+    constant_species: Collection[str] = (),
 ) -> float:
     """
     Legacy irreversible MM: v = Vmax * prod_i( S_i/(Km_i+S_i) )^νi.
@@ -110,7 +154,7 @@ def _compute_mm_rate_legacy(
         if saturation == 0.0:
             return 0.0
 
-    return v_max_eff * saturation
+    return v_max_eff * saturation * _depletion_gate(reaction, concentrations, constant_species)
 
 
 def _legacy_mm_denominator(reaction: GeneratedReaction, concentrations: Dict[str, float]) -> float:
@@ -177,15 +221,19 @@ def compute_mm_rate(
     reaction: GeneratedReaction,
     concentrations: Dict[str, float],
     enzyme_concentrations: Dict[str, float],
+    constant_species: Collection[str] = (),
 ) -> float:
     """Irreversible rate; see compute_mm_rate_and_den."""
-    return compute_mm_rate_and_den(reaction, concentrations, enzyme_concentrations)[0]
+    return compute_mm_rate_and_den(
+        reaction, concentrations, enzyme_concentrations, constant_species
+    )[0]
 
 
 def compute_mm_rate_and_den(
     reaction: GeneratedReaction,
     concentrations: Dict[str, float],
     enzyme_concentrations: Dict[str, float],
+    constant_species: Collection[str] = (),
 ) -> Tuple[float, float]:
     """
     Compute the irreversible reaction rate and the rate-law denominator D it divides by.
@@ -203,6 +251,9 @@ def compute_mm_rate_and_den(
 
     Falls back to legacy v = Vmax * prod_i (S_i/(Km_i+S_i))^νi when any
     product Km is missing or the reaction has no products.
+
+    A consumed reactant without a Km multiplies v by the depletion gate (see
+    missing_km_reactants); D is unchanged. ``constant_species`` are never gated.
 
     Returns 0.0 when required kinetic parameters are missing.
     """
@@ -224,7 +275,7 @@ def compute_mm_rate_and_den(
 
     if not has_complete_explicit_product_kms(reaction):
         return (
-            _compute_mm_rate_legacy(reaction, concentrations, v_max_eff),
+            _compute_mm_rate_legacy(reaction, concentrations, v_max_eff, constant_species),
             _legacy_mm_denominator(reaction, concentrations),
         )
 
@@ -277,7 +328,8 @@ def compute_mm_rate_and_den(
     if denom <= 0.0 or not math.isfinite(denom):
         return 0.0, denom
 
-    return v_max_eff * sub_sat_num / denom, denom
+    gate = _depletion_gate(reaction, concentrations, constant_species)
+    return v_max_eff * sub_sat_num / denom * gate, denom
 
 
 # Below this magnitude, |1 − Q/Keq| is treated as exact zero — protects the
@@ -324,15 +376,19 @@ def compute_reversible_mm_rate(
     reaction: GeneratedReaction,
     concentrations: Dict[str, float],
     enzyme_concentrations: Dict[str, float],
+    constant_species: Collection[str] = (),
 ) -> float:
     """Reversible rate; see compute_reversible_mm_rate_and_den."""
-    return compute_reversible_mm_rate_and_den(reaction, concentrations, enzyme_concentrations)[0]
+    return compute_reversible_mm_rate_and_den(
+        reaction, concentrations, enzyme_concentrations, constant_species
+    )[0]
 
 
 def compute_reversible_mm_rate_and_den(
     reaction: GeneratedReaction,
     concentrations: Dict[str, float],
     enzyme_concentrations: Dict[str, float],
+    constant_species: Collection[str] = (),
 ) -> Tuple[float, float]:
     """
     Reversible rate and the denominator D it divides by (see compute_mm_rate_and_den).
@@ -369,15 +425,16 @@ def compute_reversible_mm_rate_and_den(
         or not math.isfinite(thermo.keq)
         or thermo.keq <= 0.0
     ):
-        return compute_mm_rate_and_den(reaction, concentrations, enzyme_concentrations)
+        return compute_mm_rate_and_den(reaction, concentrations, enzyme_concentrations, constant_species)
 
     enzyme_key = reaction.enzyme_label.lower().strip()
     e_conc = enzyme_concentrations.get(enzyme_key, 0.0)
     kcat_fwd = kin.kcat
     if kcat_fwd is None or e_conc <= 0:
-        return compute_mm_rate_and_den(reaction, concentrations, enzyme_concentrations)
+        return compute_mm_rate_and_den(reaction, concentrations, enzyme_concentrations, constant_species)
 
-    vmax_f = kcat_fwd * e_conc
+    # Only buffered cofactors can lack a Km below (others fall back); gate any that can run out.
+    vmax_f = kcat_fwd * e_conc * _depletion_gate(reaction, concentrations, constant_species)
 
     # Stoichiometric coefficients per label (abs values; sign tracked by
     # reactant_labels / product_labels membership).
@@ -394,7 +451,7 @@ def compute_reversible_mm_rate_and_den(
         if km is None or km <= 0:
             if is_rate_law_exempt_cofactor(reactant):
                 continue
-            return compute_mm_rate_and_den(reaction, concentrations, enzyme_concentrations)
+            return compute_mm_rate_and_den(reaction, concentrations, enzyme_concentrations, constant_species)
         c = max(concentrations.get(reactant.lower().strip(), 0.0), 0.0)
         nu = abs(stoich.get(reactant, 1))        # stoichiometric exponent
         saturable[reactant] = (km, nu)
@@ -409,7 +466,7 @@ def compute_reversible_mm_rate_and_den(
         km_p = _km_for(reaction, product)
         if km_p is None or km_p <= 0:
             # No product Km → Haldane was not applied; fall back to forward-only.
-            return compute_mm_rate_and_den(reaction, concentrations, enzyme_concentrations)
+            return compute_mm_rate_and_den(reaction, concentrations, enzyme_concentrations, constant_species)
         c = max(concentrations.get(product.lower().strip(), 0.0), 0.0)
         nu = abs(stoich.get(product, 1))
         prod_sat_den *= (1.0 + c / km_p) ** nu
@@ -488,6 +545,7 @@ class RateLawSpec:
     q_products: List[Tuple[str, float]] = field(default_factory=list)  # (label, nu)
     keq: Optional[float] = None  # in mM^delta_nu, for Q written in mM (keq_in_model_units)
     delta_nu: float = 0.0
+    gated: List[str] = field(default_factory=list)  # reactants under the depletion gate
 
 
 def _vmax_source(reaction: GeneratedReaction, e_conc: float) -> Tuple[Optional[float], Optional[float]]:
@@ -560,7 +618,11 @@ def _reversible_spec(reaction: GeneratedReaction, e_conc: float) -> Optional[Rat
                        delta_nu=float(sum(c for _, c in q_terms)))
 
 
-def rate_law_spec(reaction: GeneratedReaction, enzyme_concentrations: Dict[str, float]) -> RateLawSpec:
+def rate_law_spec(
+    reaction: GeneratedReaction,
+    enzyme_concentrations: Dict[str, float],
+    constant_species: Collection[str] = (),
+) -> RateLawSpec:
     """Which rate law the simulator uses for this reaction, with its parameters (see RateLawSpec)."""
     kin = reaction.kinetics
     if kin is None or reaction.rate_law is None:
@@ -572,11 +634,12 @@ def rate_law_spec(reaction: GeneratedReaction, enzyme_concentrations: Dict[str, 
         and thermo is not None
         and not thermo.irreversible
     )
-    if is_reversible:
-        spec = _reversible_spec(reaction, e_conc)
-        if spec is not None:
-            return spec
-    return _irreversible_spec(reaction, e_conc)
+    spec = _reversible_spec(reaction, e_conc) if is_reversible else None
+    if spec is None:
+        spec = _irreversible_spec(reaction, e_conc)
+    if spec.form != "zero":
+        spec.gated = missing_km_reactants(reaction, constant_species)
+    return spec
 
 
 def format_rate_law(
@@ -594,7 +657,19 @@ def format_rate_law(
     Reversible form: vf * prod_i (S_i/Km_i)^nu_i * (1 - Q/Keq) / (den_S + den_P - 1),
     written without dividing by concentrations so it stays finite at S = 0.
     ``others`` (shared-enzyme competition) appends v * D / (D + others).
+    Reactants in ``spec.gated`` multiply the law by c / (c + DEPLETION_GATE_KM).
     """
+    formula = _format_ungated_law(spec, conc, km, vf, keq, others)
+    if formula == "0":
+        return formula
+    gates = [conc(lab) for lab in spec.gated]
+    for c in gates:
+        if c is not None:
+            formula = f"({formula}) * ({c} / ({c} + {DEPLETION_GATE_KM:g}))"
+    return formula
+
+
+def _format_ungated_law(spec, conc, km, vf, keq, others) -> str:
     def pw(base: str, nu: float) -> str:
         return base if nu == 1 else f"({base})^{nu:g}"
 

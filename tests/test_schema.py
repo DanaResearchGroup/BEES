@@ -157,6 +157,14 @@ def test_Enzyme():
     with pytest.raises(ValidationError):
         Enzyme(label="BadMultiEC", concentration=0.1, ecnumber=["EC 4.2.1.59", "not.valid"])
 
+    # Incomplete EC: only the serial number may be "-"
+    assert Enzyme(label="FADM_ECOLI", concentration=0.001, ecnumber="EC 3.1.2.-").ecnumber == "EC 3.1.2.-"
+    mixed = Enzyme(label="TESA_ECOLI", concentration=0.01, ecnumber=["EC 3.1.2.14", "EC 3.4.21.-"])
+    assert mixed.ecnumber == ["EC 3.1.2.14", "EC 3.4.21.-"]
+    for bad in ("EC 3.1.-.-", "EC 3.-.-.-", "EC 3.1.-.2", "EC 3.1.2.1-", "EC 3.1.2."):
+        with pytest.raises(ValidationError):
+            Enzyme(label="TooVague", concentration=0.001, ecnumber=bad)
+
 
 def test_Environment():
     """Test the Environment model."""

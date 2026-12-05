@@ -83,6 +83,11 @@ CLAUDE.md
 # --- Generated databases (rebuild: see db/db_build/*/REBUILD_INSTRUCTIONS.md) ---
 db/db.csv
 db/ecoli.csv
+db/*.rejected.csv
+# Source downloads and tables with BKMS-react content (see DATA_SOURCES.md)
+db/db_build/raw/
+db/db_build/db_csv/data/compound_smiles.csv
+db/db_build/ecoli_csv/data/added_rows.csv
 
 # --- Knowledge ---
 knowledge

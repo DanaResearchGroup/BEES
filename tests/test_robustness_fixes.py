@@ -311,7 +311,7 @@ class TestDatabaseMissingPolicy:
         
         logger = MagicMock()
         
-        with pytest.raises(FileNotFoundError, match="REBUILD_INSTRUCTIONS") as exc_info:
+        with pytest.raises(FileNotFoundError, match="rebuild_databases.py") as exc_info:
             main.resolve_db_path("nonexistent", logger, missing_policy="error")
         
         assert "not found" in str(exc_info.value)
@@ -344,7 +344,7 @@ class TestDatabaseMissingPolicy:
 
         logger = MagicMock()
 
-        with pytest.raises(FileNotFoundError, match="REBUILD_INSTRUCTIONS") as exc_info:
+        with pytest.raises(FileNotFoundError, match="rebuild_databases.py") as exc_info:
             main.resolve_db_path("nonexistent", logger, missing_policy="fallback_with_warning")
 
         assert "fallback" in str(exc_info.value).lower()
