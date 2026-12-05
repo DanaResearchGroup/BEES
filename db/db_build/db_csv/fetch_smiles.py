@@ -15,7 +15,11 @@ Lookups are cached in a JSON file, so the run can be stopped and resumed.
 A ChEMBL free-text fallback was also tried at the time but never merged into db.csv:
 it returns wrong molecules for vague names (e.g. "'activated' tRNA" -> "[C]").
 
+With --ec only the compounds in the rows of those EC numbers are looked up, which is enough
+for a small model such as projects/minimal.
+
 Usage:
+  python fetch_smiles.py --db db.csv --ec 2.7.1.1 5.3.1.9 2.7.1.11 --out smiles.csv
   python fetch_smiles.py --db db.csv --out compound_smiles_refetched.csv \
       --compare data/compound_smiles.csv
   python fetch_smiles.py --db db.csv --limit 20     # quick test
@@ -40,13 +44,24 @@ GREEK = [("alpha", "\u03b1"), ("beta", "\u03b2"), ("gamma", "\u03b3"), ("delta",
          ("epsilon", "\u03b5"), ("lambda", "\u03bb"), ("omega", "\u03c9")]
 
 
-def compound_names(db_path: Path) -> list[str]:
-    """All species names in the BKMS rows of db.csv, sorted."""
+class LookupFailed(RuntimeError):
+    """PubChem did not answer; the name was neither found nor ruled out."""
+
+
+def compound_names(db_path: Path, ec_numbers: list[str] | None = None) -> list[str]:
+    """All species names in the BKMS rows of db.csv, sorted; optionally only some EC numbers."""
+    wanted = {"EC " + ec.replace("EC", "").strip() for ec in ec_numbers or []}
+    seen: set[str] = set()
     names: set[str] = set()
     with db_path.open(newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
+            if wanted and row["ec_number"] not in wanted:
+                continue
             if row["meta"] and json.loads(row["meta"]).get("source") == "BKMS-react":
+                seen.add(row.get("ec_number", ""))
                 names.update(json.loads(row["stoichiometry"]))
+    if wanted - seen:
+        raise SystemExit(f"No BKMS rows in {db_path} for: {', '.join(sorted(wanted - seen))}")
     return sorted(names)
 
 
@@ -69,18 +84,19 @@ def name_variants(name: str) -> list[str]:
 
 
 def get_json(url: str, timeout: float, retries: int = 3) -> dict | None:
-    """GET a JSON document; None on 404 or after repeated failures."""
+    """GET a JSON document; None when PubChem has no such name (404 or 400)."""
     for attempt in range(retries + 1):
         try:
             with urlopen(Request(url, headers={"User-Agent": "BEES"}), timeout=timeout) as resp:
                 return json.loads(resp.read().decode("utf-8"))
         except HTTPError as exc:
-            if exc.code == 404:
+            if exc.code in (400, 404):
                 return None
-        except (URLError, TimeoutError, json.JSONDecodeError):
-            pass
-        time.sleep(1.0 * (attempt + 1))
-    return None
+            failure: Exception = exc
+        except (URLError, TimeoutError, json.JSONDecodeError) as exc:
+            failure = exc
+        time.sleep(2.0 * (attempt + 1))
+    raise LookupFailed(f"{url}: {failure}")
 
 
 def pubchem(name: str, timeout: float) -> tuple[str, str] | None:
@@ -117,18 +133,26 @@ def main() -> None:
     ap.add_argument("--db", type=Path, required=True, help="db.csv built by build_db_csv.py")
     ap.add_argument("--out", type=Path, default=Path("compound_smiles_refetched.csv"))
     ap.add_argument("--cache", type=Path, default=Path("smiles_lookup_cache.json"))
+    ap.add_argument("--ec", nargs="+", help="only compounds in the rows of these EC numbers")
     ap.add_argument("--compare", type=Path, help="frozen table to compare with")
     ap.add_argument("--limit", type=int, help="only the first N names (testing)")
     ap.add_argument("--timeout", type=float, default=20.0)
     ap.add_argument("--pause", type=float, default=0.2, help="seconds between web requests")
     args = ap.parse_args()
 
-    names = compound_names(args.db)[: args.limit]
+    names = compound_names(args.db, args.ec)[: args.limit]
     cache = json.loads(args.cache.read_text()) if args.cache.exists() else {}
+    for path in (args.cache, args.out):
+        path.parent.mkdir(parents=True, exist_ok=True)
 
     found: dict[str, dict] = {}
     for i, name in enumerate(names, 1):
-        found[name] = lookup(name, cache, args.timeout, args.pause)
+        try:
+            found[name] = lookup(name, cache, args.timeout, args.pause)
+        except LookupFailed as exc:
+            args.cache.write_text(json.dumps(cache, indent=1, sort_keys=True))
+            raise SystemExit(f"PubChem did not answer ({exc}).\nNo table was written. Run the same "
+                             "command again; the lookups made so far are cached.") from exc
         if i % 200 == 0 or i == len(names):
             args.cache.write_text(json.dumps(cache, indent=1, sort_keys=True))
             print(f"{i}/{len(names)} names looked up")
