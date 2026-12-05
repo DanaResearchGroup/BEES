@@ -6,10 +6,15 @@ to zero can inject phantom mass into conserved pools. This module redistributes
 deficits onto configured donor species where possible.
 """
 
+import logging
 from dataclasses import dataclass
 from typing import Callable, List, Optional, Sequence, Tuple
 
 import numpy as np
+
+
+# A raw concentration below -this (mM) is not solver round-off; clipping it adds mass.
+SIGNIFICANT_NEGATIVE_MM = 1e-6
 
 
 @dataclass(frozen=True)
@@ -57,7 +62,10 @@ class Conservator:
         self,
         species_labels: Sequence[str],
         pools: Sequence[ConservedPool] = DEFAULT_CONSERVED_POOLS,
+        logger=None,
     ):
+        self._logger = logger or logging.getLogger(__name__)
+        self._warned: set = set()
         self._labels_lc = [lab.lower().strip() for lab in species_labels]
         self._n_sp = len(self._labels_lc)
         self._resolved: List[_ResolvedPool] = []
@@ -76,6 +84,20 @@ class Conservator:
             )
             self._resolved.append(
                 _ResolvedPool(pool_items=pool_items, donor_idx=donor_idx)
+            )
+
+    def _warn_negative(self, y: np.ndarray) -> None:
+        """Warn once per species about a clearly negative raw concentration."""
+        if y.size == 0:
+            return
+        lowest = np.min(y, axis=1)
+        for idx in np.flatnonzero(lowest < -SIGNIFICANT_NEGATIVE_MM):
+            if idx in self._warned:
+                continue
+            self._warned.add(idx)
+            self._logger.warning(
+                f"ODE state: {self._labels_lc[idx]} reached {lowest[idx]:.3e} mM before "
+                "clipping; check its rate laws, conserved pools may be off"
             )
 
     def clip(self, y: np.ndarray) -> np.ndarray:
@@ -98,6 +120,7 @@ class Conservator:
                 f"y rows {y.shape[0]} != species count {self._n_sp}"
             )
 
+        self._warn_negative(y)
         y_out = np.maximum(y, 0.0)
 
         for resolved in self._resolved:

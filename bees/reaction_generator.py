@@ -1005,14 +1005,23 @@ class ReactionGenerator:
         n_core: Optional[int] = None,
         core_rxn_ids: Optional[set] = None,
         reaction_id_by_sig: Optional[dict] = None,
+        constant_species: Optional[set] = None,
     ) -> str:
         """Export human-readable summary of generated reactions.
+
+        ``constant_species`` (default: the constant input species) are never depletion-gated.
 
         ``reaction_id_by_sig`` (the enlarger's stable IDs) makes "Reaction N" / "RN" match
         the SBML reaction ids; without it reactions are numbered by list position.
         """
+        from bees.flux_calculator import DEPLETION_GATE_KM, missing_km_reactants
+
         output_path = os.path.join(self.output_directory, filename)
         n = len(self.reactions)
+        if constant_species is None:
+            constant_species = {
+                s.label for s in self.bees_object.species if getattr(s, "constant", False) is True
+            }
 
         if core_rxn_ids is not None:
             core_rxns = [r for r in self.reactions if id(r) in core_rxn_ids]
@@ -1163,6 +1172,13 @@ class ReactionGenerator:
 
                     if rxn.template.cofactors:
                         f.write(f"  Cofactors: {', '.join(rxn.template.cofactors)}\n")
+
+                    gated = missing_km_reactants(rxn, constant_species) if rxn.rate_law else []
+                    for label in gated:
+                        f.write(
+                            f"  Depletion gate: no Km for {label}; rate multiplied by "
+                            f"[{label}] / ([{label}] + {DEPLETION_GATE_KM:g} mM)\n"
+                        )
 
                     f.write("\n")
 
