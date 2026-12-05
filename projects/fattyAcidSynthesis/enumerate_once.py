@@ -57,6 +57,34 @@ def _ensure_core(model, label):
     model.add_core_species(SpeciesData(label=label, concentration=0.0, initial_concentration=0.0))
 
 
+def expand(seeds, react, max_rounds=MAX_ROUNDS):
+    """Call ``react(batch) -> product labels`` on new species until none appear.
+
+    Returns the number of rounds. Stops the run if species are still unexpanded after
+    ``max_rounds``, because the network would then be incomplete.
+    """
+    seen = set()
+
+    def unexpanded(labels):
+        new = {}
+        for label in labels:
+            key = label.lower().strip()
+            if key not in seen and key not in GENERAL_COFACTORS:
+                new.setdefault(key, label)
+        return new
+
+    frontier = unexpanded(seeds)
+    rounds = 0
+    while frontier:
+        if rounds == max_rounds:
+            raise SystemExit(f"enumeration incomplete after {max_rounds} rounds; not yet "
+                             f"expanded: {', '.join(sorted(frontier.values()))}")
+        rounds += 1
+        seen.update(frontier)
+        frontier = unexpanded(react(list(frontier.values())))
+    return rounds
+
+
 def enumerate_network(app):
     db_path = resolve_db_path(
         app.bees_object.database.name,
@@ -75,30 +103,17 @@ def enumerate_network(app):
     enlarger._initialise_model()
     generator.ensure_estimator_initialized()
 
-    seen = set()
-    frontier = [sp.label for sp in app.bees_object.species
-                if sp.reactive and not getattr(sp, "solvent", False)]
-    rounds = 0
-    while frontier and rounds < MAX_ROUNDS:
-        rounds += 1
-        batch = []
-        for label in frontier:
-            key = label.lower().strip()
-            if key in seen or key in GENERAL_COFACTORS:
-                continue
-            seen.add(key)
-            batch.append(label)
-        if not batch:
-            break
+    def react(batch):
         found = []
         for rxn in enlarger._generate_reactions_for_species(batch):
             for label in list(rxn.reactant_labels) + list(rxn.product_labels):
                 _ensure_core(enlarger.model, label)
-                key = label.lower().strip()
-                if key not in seen and key not in GENERAL_COFACTORS:
-                    found.append(label)
+                found.append(label)
             enlarger.model.add_reaction(rxn)
-        frontier = found
+        return found
+
+    expand([sp.label for sp in app.bees_object.species
+            if sp.reactive and not getattr(sp, "solvent", False)], react)
 
     for sp in list(enlarger.model.edge_species):
         enlarger.model.promote_species_to_core(sp.label)
