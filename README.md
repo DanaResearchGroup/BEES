@@ -10,6 +10,7 @@
 - [What BEES does](#what-bees-does)
 - [Installation](#installation)
 - [Quick start](#quick-start)
+- [Competing-enzyme runs](#competing-enzyme-runs)
 - [Input YAML](#input-yaml)
 - [Output](#output)
 - [Configuration](#configuration)
@@ -61,14 +62,44 @@ Examples in `projects/`:
 
 - `minimal/` — first three glycolysis steps, general database.
 - `fattyAcidSynthesis/fattyAcidSynthesis_ecoli/` — *E. coli* fatty acid synthesis (FAS II), `ecoli` database.
+- `fattyAcidSynthesis/fattyAcidSynthesis_ecoli_15enzymes/`, `..._67enzymes/` — FAS II with competing enzymes, see [Competing-enzyme runs](#competing-enzyme-runs).
 - `commented/` — annotated template listing every allowed key.
 - `example_output/` — sample output files.
+
+## Competing-enzyme runs
+
+FAS II with 15 or 67 enzymes. Each set runs two ways: iterative selection (`BEES.py`) and enumerate-once, which keeps every reachable reaction.
+
+Needs `make install` (CatPred) and `db/ecoli.csv`, built as in [Database](#database). Run from the repository root.
+
+```bash
+conda activate bees_env
+RUN=projects/fattyAcidSynthesis/fattyAcidSynthesis_ecoli_15enzymes   # or ..._67enzymes
+
+# iterative selection
+python BEES.py -i $RUN/input.yml
+python projects/fattyAcidSynthesis/free_acids.py $RUN/output
+
+# enumerate-once (prints the same summary; output in $RUN/enumerate_once/output/)
+python projects/fattyAcidSynthesis/enumerate_once.py -i $RUN/input.yml
+```
+
+Expected results (3000 s, flux threshold 0.01):
+
+| Run | Core / edge reactions | Free fatty acids at 720 s | at 3000 s |
+|---|---|---|---|
+| 15, iterative | 78 / 2 | 23.25 µM (0% unsaturated) | 48.14 µM (0%) |
+| 15, enumerate-once | 112 / 0 | 23.26 µM (9.04%) | 48.18 µM (10.47%) |
+| 67, iterative | 92 / 16 | 16.21 µM (0%) | 41.34 µM (0%) |
+| 67, enumerate-once | 177 / 0 | 14.60 µM (8.92%) | 35.38 µM (10.90%) |
+
+For another threshold `e`, set `toleranceMoveToCore: e` and `toleranceInterruptSimulation: 1000*e` in the input file. The first run is slow because CatPred fills its cache.
 
 ## Input YAML
 
 Required top-level blocks: `project`, `species`, `enzymes`, `environment`, `settings`, `database`. Unknown keys are rejected; see `projects/commented/input.yml` for the full key list.
 
-- Each enzyme needs an EC number. Enzymes that use CatPred also need `amino_acid_sequence` (uppercase).
+- Each enzyme needs an EC number. The last field may be unknown (`EC 3.1.2.-`); the label must then be the enzyme's name or UniProt entry name in the database, and only that enzyme's rows are used. Enzymes that use CatPred also need `amino_acid_sequence` (uppercase).
 - `settings.simulation_mode`:
   - `iterative` — core–edge enlargement + ODE simulation. Needs at least one of `end_time`, `termination_conversion`, or `termination_rate_ratio`.
   - `batch` — reaction discovery only, no kinetics-driven pruning.
@@ -92,21 +123,31 @@ Written to `<project_directory>/output/` (or `settings.output_directory`):
 
 Set `database.name` to a file in `db/` without `.csv` (`db` = general BKMS-derived set, `ecoli` = *E. coli*). If the file is missing, `missing_policy: error` (default) stops the run; `fallback_with_warning` uses `db/db.csv` instead.
 
-The two database files are generated and not stored in git (they are gitignored). Build them once after cloning:
+The two database files are generated and not stored in git. Their sources and licences are in [DATA_SOURCES.md](DATA_SOURCES.md).
 
-| File | Content | Raw input (not shipped) | Full instructions |
-|---|---|---|---|
-| `db/db.csv` | general reaction database, 37,119 rows (BKMS-react reactions with an EC number; BKMS-only by default) | BKMS-react 2023.1, `Reactions_BKMS.tar.gz` | [db_csv/REBUILD_INSTRUCTIONS.md](db/db_build/db_csv/REBUILD_INSTRUCTIONS.md) |
-| `db/ecoli.csv` | *E. coli* K-12 reaction database, 2,327 rows | UniProt UP000000625, 2026-04-20 snapshot | [ecoli_csv/REBUILD_INSTRUCTIONS.md](db/db_build/ecoli_csv/REBUILD_INSTRUCTIONS.md) |
+| File | Content |
+|---|---|
+| `db/db.csv` | general reaction database, 37,119 rows (BKMS-react reactions with an EC number) |
+| `db/ecoli.csv` | *E. coli* K-12 reaction database, 2,327 rows |
 
-Short version (download the raw input first, as described in each instruction file):
+Build them once after cloning:
+
+1. Save `uniprot_UP000000625_2026_04_20.tsv.gz` from the thesis data set ([10.5281/zenodo.24535790](https://doi.org/10.5281/zenodo.24535790)) in `db/db_build/raw/`.
+2. Read the [BKMS-react licence](https://bkms.brenda-enzymes.org/license.php): the next step downloads BKMS-react from its official site, and your use of it is subject to that licence.
+3. Run `python db/rebuild_databases.py`. It checks the source files (md5), builds both databases and checks their content against the thesis databases. If the site does not serve the file, the script says where to download it and where to put it.
+
+`ecoli.csv` is complete. `db.csv` is built **without compound SMILES**, because the table the thesis copy used is keyed by BKMS compound names and is not distributed. Without SMILES, the `projects/minimal` example (general database) builds only 1 reaction.
+
+To add the structures that `projects/minimal` needs, run these two commands after the step above:
 
 ```bash
-cd db/db_build/db_csv && python build_db_csv.py --bkms Reactions_BKMS.tar.gz --out ../../db.csv
-cd ../ecoli_csv && python build_ecoli_csv.py --uniprot uniprot_UP000000625.tsv.gz --out ../../ecoli.csv
+python db/db_build/db_csv/fetch_smiles.py --db db/db.csv --ec 2.7.1.1 5.3.1.9 2.7.1.11 --out db/db_build/raw/minimal_smiles.csv --cache db/db_build/raw/pubchem_cache.json
+python db/rebuild_databases.py --smiles db/db_build/raw/minimal_smiles.csv
 ```
 
-Both scripts need only Python 3.10+ (standard library). The E. coli build needs the 2026-04-20 UniProt file; a newer download gives different rows (see its instruction file).
+The structures come from PubChem as it is on the day you run this, so they can change over time; terms of use are in [DATA_SOURCES.md](DATA_SOURCES.md). The table is written on your machine and is not part of the repository. `python BEES.py -i projects/minimal/input.yml` should then end with **14 core species and 8 core reactions**; any other numbers mean the structures differ from the ones this was checked with (2026-12-05). For another model, pass its EC numbers to `--ec`; without `--ec` every compound is looked up (about 36,000 names, many hours).
+
+**Future work:** fill the `db.csv` structures from open sources, ChEBI (a fixed release, rel257, CC BY 4.0) first and PubChem as a fallback. A first measurement by exact name found a structure for 28% of the 35,648 compound names with ChEBI alone and an estimated 43% with PubChem added. This step is not implemented.
 
 ### Kinetics (CatPred)
 
