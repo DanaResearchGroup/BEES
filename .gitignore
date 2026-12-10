@@ -94,6 +94,9 @@ knowledge
 
 # --- docs ---
 docs
+
+# --- Agents ---
+AGENTS.md
  
 # --- on_work (local scratch / future features; not tracked) ---
 on_work

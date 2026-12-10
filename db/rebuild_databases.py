@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Rebuild db/db.csv and db/ecoli.csv from the original downloads and check their content.
 
-Sources (neither is stored in this repository, see DATA_SOURCES.md):
+Sources (neither is stored in this repository, see db/DATA_SOURCES.md):
   BKMS-react release 2023.1, Reactions_BKMS.tar.gz. Downloaded by this script from the
       official site; the download and your use of it are subject to the BKMS-react license.
   UniProt proteome UP000000625, 2026-04-20 download (CC BY 4.0). UniProt changes between
@@ -146,7 +146,7 @@ def main() -> None:
 
     if not args.uniprot.is_file():
         raise SystemExit(f"UniProt file not found: {args.uniprot}\nGet {UNIPROT_FILE} from the "
-                         "thesis data set (see DATA_SOURCES.md) and save it there.")
+                         "thesis data set (see db/DATA_SOURCES.md) and save it there.")
     check_md5(args.uniprot, UNIPROT_MD5)
     if not args.bkms.is_file():
         download_bkms(args.bkms)
