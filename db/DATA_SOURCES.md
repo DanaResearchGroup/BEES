@@ -33,5 +33,6 @@ this repository.
 | `uniprot_UP000000625_2026_04_20.tsv.gz` | `d1c2c24fb568c0e00833ef0bb441cbf5` |
 
 The UniProt file cannot be downloaded again from UniProt (its content changes between
-releases). The snapshot is licensed under CC BY 4.0. The accompanying dataset has a reserved DOI
-(`10.5281/zenodo.24535790`) that does not yet resolve publicly.
+releases). The snapshot is licensed under CC BY 4.0. The file is part of the accompanying dataset,
+[10.5281/zenodo.24947126](https://doi.org/10.5281/zenodo.24947126); the link works once
+the dataset record is published.
