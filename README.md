@@ -102,7 +102,7 @@ The two database files are generated and not stored in git. Their sources and li
 
 Build them once after cloning:
 
-1. Save the required April 2026 UniProt snapshot, `uniprot_UP000000625_2026_04_20.tsv.gz`, in `db/db_build/raw/`. The accompanying dataset has a reserved DOI (`10.5281/zenodo.24535790`) that does not yet resolve publicly. If you already have the snapshot, you can use it to continue.
+1. Save the required April 2026 UniProt snapshot, `uniprot_UP000000625_2026_04_20.tsv.gz`, in `db/db_build/raw/`. The file is part of the accompanying dataset ([10.5281/zenodo.24947126](https://doi.org/10.5281/zenodo.24947126)), whose link works once the dataset record is published. If you already have the snapshot, you can use it to continue.
 2. Read the [BKMS-react licence](https://bkms.brenda-enzymes.org/license.php): the next step downloads BKMS-react from its official site, and your use of it is subject to that licence.
 3. Run `python db/rebuild_databases.py`. It checks the source files (md5), builds both databases and checks their content against the reference databases. If the site does not serve the file, the script says where to download it and where to put it.
 
