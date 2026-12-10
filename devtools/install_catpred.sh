@@ -11,6 +11,8 @@ CATPRED_REPO="${CLONE_ROOT}/CatPred"
 CATPRED_PIPELINE="${CLONE_ROOT}/catpred_pipeline"
 CATPRED_DATA_URL="${CATPRED_DATA_URL:-https://catpred.s3.us-east-1.amazonaws.com/capsule_data_update.tar.gz}"
 CATPRED_GIT_URL="${CATPRED_FORK_URL:-https://github.com/DanaResearchGroup/CatPred.git}"
+# CatPred version used for the thesis results (tag in the CatPred fork).
+CATPRED_GIT_REF="${CATPRED_GIT_REF:-bees-thesis}"
 
 echo "CatPred clone: $CATPRED_GIT_URL"
 echo "Clone root:    $CLONE_ROOT"
@@ -35,9 +37,11 @@ echo "Using $COMMAND_PKG for CatPred env"
 # Clone
 if [[ ! -d "${CATPRED_REPO}/.git" ]]; then
   echo "Cloning CatPred into ${CATPRED_REPO}..."
-  git clone "${CATPRED_GIT_URL}" "${CATPRED_REPO}"
+  # --branch takes a tag or branch; if the ref is missing, git leaves no clone behind.
+  git clone --branch "${CATPRED_GIT_REF}" "${CATPRED_GIT_URL}" "${CATPRED_REPO}"
 else
   echo "CatPred already cloned at ${CATPRED_REPO}."
+  echo "Note: the thesis results used tag bees-thesis; this clone is at $(git -C "${CATPRED_REPO}" describe --tags --always)."
 fi
 
 # Pretrained data

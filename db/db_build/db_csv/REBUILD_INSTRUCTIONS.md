@@ -3,7 +3,7 @@
 > The normal way to build is `python db/rebuild_databases.py` (see the README, "Database").
 > `data/compound_smiles.csv` is keyed by BKMS compound names and is **not distributed**;
 > without it `db.csv` is built without SMILES. Regenerate it with `fetch_smiles.py`.
-> Sources and licences: [DATA_SOURCES.md](../../../DATA_SOURCES.md).
+> Sources and licences: [DATA_SOURCES.md](../../DATA_SOURCES.md).
 
 `build_db_csv.py` rebuilds `db/db.csv` from the BKMS-react download. **Default
 is BKMS-only** (37,119 rows with an EC number; SHA-256

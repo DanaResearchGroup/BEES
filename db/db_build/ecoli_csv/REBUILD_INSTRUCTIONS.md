@@ -3,7 +3,7 @@
 `build_ecoli_csv.py` rebuilds `db/ecoli.csv` from the 2026-04-20 UniProt download plus the
 curation tables in `data/`. The normal way to run it is `python db/rebuild_databases.py`
 (see the README, "Database"), which also checks the content. Sources and licences:
-[DATA_SOURCES.md](../../../DATA_SOURCES.md).
+[DATA_SOURCES.md](../../DATA_SOURCES.md).
 
 The 14 TesA rows generalised from BKMS-react record 12836 are in
 `data/bkms12836_derived_rows.csv`. The record's own text is a placeholder there and is read

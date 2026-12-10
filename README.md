@@ -4,13 +4,13 @@
 
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![BEES software DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24534931.svg)](https://doi.org/10.5281/zenodo.24534931)
 
 ## Contents
 
 - [What BEES does](#what-bees-does)
 - [Installation](#installation)
 - [Quick start](#quick-start)
-- [Competing-enzyme runs](#competing-enzyme-runs)
 - [Input YAML](#input-yaml)
 - [Output](#output)
 - [Configuration](#configuration)
@@ -38,7 +38,7 @@ make install          # BEES + CatPred
 # make install-bees   # BEES only, no CatPred
 ```
 
-`make install` creates the `bees_env` conda env, clones CatPred into the **parent** directory of BEES (`../CatPred`, `../catpred_pipeline`), downloads pretrained data (~1 GB), and writes `.env.bees` in the BEES root. BEES loads `.env.bees` automatically (it is gitignored).
+`make install` creates the `bees_env` conda env, clones CatPred into the **parent** directory of BEES (`../CatPred`, `../catpred_pipeline`), downloads pretrained data (~1 GB), and writes `.env.bees` in the BEES root. New CatPred clones use a pinned version. Set `CATPRED_GIT_REF` to use another tag or branch. For an existing clone, check out the desired version manually. BEES loads `.env.bees` automatically (it is gitignored).
 
 ## Quick start
 
@@ -62,38 +62,8 @@ Examples in `projects/`:
 
 - `minimal/` — first three glycolysis steps, general database.
 - `fattyAcidSynthesis/fattyAcidSynthesis_ecoli/` — *E. coli* fatty acid synthesis (FAS II), `ecoli` database.
-- `fattyAcidSynthesis/fattyAcidSynthesis_ecoli_15enzymes/`, `..._67enzymes/` — FAS II with competing enzymes, see [Competing-enzyme runs](#competing-enzyme-runs).
 - `commented/` — annotated template listing every allowed key.
 - `example_output/` — sample output files.
-
-## Competing-enzyme runs
-
-FAS II with 15 or 67 enzymes. Each set runs two ways: iterative selection (`BEES.py`) and enumerate-once, which keeps every reachable reaction.
-
-Needs `make install` (CatPred) and `db/ecoli.csv`, built as in [Database](#database). Run from the repository root.
-
-```bash
-conda activate bees_env
-RUN=projects/fattyAcidSynthesis/fattyAcidSynthesis_ecoli_15enzymes   # or ..._67enzymes
-
-# iterative selection
-python BEES.py -i $RUN/input.yml
-python projects/fattyAcidSynthesis/free_acids.py $RUN/output
-
-# enumerate-once (prints the same summary; output in $RUN/enumerate_once/output/)
-python projects/fattyAcidSynthesis/enumerate_once.py -i $RUN/input.yml
-```
-
-Expected results (3000 s, flux threshold 0.01):
-
-| Run | Core / edge reactions | Free fatty acids at 720 s | at 3000 s |
-|---|---|---|---|
-| 15, iterative | 78 / 2 | 23.25 µM (0% unsaturated) | 48.14 µM (0%) |
-| 15, enumerate-once | 112 / 0 | 23.26 µM (9.04%) | 48.18 µM (10.47%) |
-| 67, iterative | 92 / 16 | 16.21 µM (0%) | 41.34 µM (0%) |
-| 67, enumerate-once | 177 / 0 | 14.60 µM (8.92%) | 35.38 µM (10.90%) |
-
-For another threshold `e`, set `toleranceMoveToCore: e` and `toleranceInterruptSimulation: 1000*e` in the input file. The first run is slow because CatPred fills its cache.
 
 ## Input YAML
 
@@ -123,7 +93,7 @@ Written to `<project_directory>/output/` (or `settings.output_directory`):
 
 Set `database.name` to a file in `db/` without `.csv` (`db` = general BKMS-derived set, `ecoli` = *E. coli*). If the file is missing, `missing_policy: error` (default) stops the run; `fallback_with_warning` uses `db/db.csv` instead.
 
-The two database files are generated and not stored in git. Their sources and licences are in [DATA_SOURCES.md](DATA_SOURCES.md).
+The two database files are generated and not stored in git. Their sources and licences are in [DATA_SOURCES.md](db/DATA_SOURCES.md).
 
 | File | Content |
 |---|---|
@@ -132,11 +102,11 @@ The two database files are generated and not stored in git. Their sources and li
 
 Build them once after cloning:
 
-1. Save `uniprot_UP000000625_2026_04_20.tsv.gz` from the thesis data set ([10.5281/zenodo.24535790](https://doi.org/10.5281/zenodo.24535790)) in `db/db_build/raw/`.
+1. Save the required April 2026 UniProt snapshot, `uniprot_UP000000625_2026_04_20.tsv.gz`, in `db/db_build/raw/`. The accompanying dataset has a reserved DOI (`10.5281/zenodo.24535790`) that does not yet resolve publicly. If you already have the snapshot, you can use it to continue.
 2. Read the [BKMS-react licence](https://bkms.brenda-enzymes.org/license.php): the next step downloads BKMS-react from its official site, and your use of it is subject to that licence.
-3. Run `python db/rebuild_databases.py`. It checks the source files (md5), builds both databases and checks their content against the thesis databases. If the site does not serve the file, the script says where to download it and where to put it.
+3. Run `python db/rebuild_databases.py`. It checks the source files (md5), builds both databases and checks their content against the reference databases. If the site does not serve the file, the script says where to download it and where to put it.
 
-`ecoli.csv` is complete. `db.csv` is built **without compound SMILES**, because the table the thesis copy used is keyed by BKMS compound names and is not distributed. Without SMILES, the `projects/minimal` example (general database) builds only 1 reaction.
+`ecoli.csv` is complete. `db.csv` is built **without compound SMILES**, because the original table is keyed by BKMS compound names and is not distributed. Without SMILES, the `projects/minimal` example (general database) builds only 1 reaction.
 
 To add the structures that `projects/minimal` needs, run these two commands after the step above:
 
@@ -145,7 +115,7 @@ python db/db_build/db_csv/fetch_smiles.py --db db/db.csv --ec 2.7.1.1 5.3.1.9 2.
 python db/rebuild_databases.py --smiles db/db_build/raw/minimal_smiles.csv
 ```
 
-The structures come from PubChem as it is on the day you run this, so they can change over time; terms of use are in [DATA_SOURCES.md](DATA_SOURCES.md). The table is written on your machine and is not part of the repository. `python BEES.py -i projects/minimal/input.yml` should then end with **14 core species and 8 core reactions**; any other numbers mean the structures differ from the ones this was checked with (2026-12-05). For another model, pass its EC numbers to `--ec`; without `--ec` every compound is looked up (about 36,000 names, many hours).
+The structures come from PubChem as it is on the day you run this, so they can change over time; terms of use are in [DATA_SOURCES.md](db/DATA_SOURCES.md). The table is written on your machine and is not part of the repository. `python BEES.py -i projects/minimal/input.yml` should then end with **14 core species and 8 core reactions**; any other numbers mean the structures differ from the ones this was checked with (2026-12-05). For another model, pass its EC numbers to `--ec`; without `--ec` every compound is looked up (about 36,000 names, many hours).
 
 **Future work:** fill the `db.csv` structures from open sources, ChEBI (a fixed release, rel257, CC BY 4.0) first and PubChem as a fallback. A first measurement by exact name found a structure for 28% of the 35,648 compound names with ChEBI alone and an estimated 43% with PubChem added. This step is not implemented.
 

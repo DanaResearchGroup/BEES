@@ -5,7 +5,7 @@ Source data:
   UniProt proteome UP000000625 (E. coli K-12, https://www.uniprot.org/proteomes/UP000000625),
   as a TSV with the columns Entry, Reviewed, Entry Name, Protein names, Gene Names,
   Organism, Length, Catalytic activity, Sequence, EC number. Not shipped (CC BY 4.0, but
-  UniProt changes between releases): see DATA_SOURCES.md for where to get the
+  UniProt changes between releases): see db/DATA_SOURCES.md for where to get the
   2026-04-20 file and pass it with --uniprot. The released db/ecoli.csv comes from the 2026-04-20 download.
 
 Data files shipped with this script (see REBUILD_INSTRUCTIONS.md for how each was made):
@@ -331,7 +331,7 @@ def compare(rows: list[dict], released: Path) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description="Build BEES ecoli.csv from UniProt.")
     ap.add_argument("--uniprot", type=Path, required=True,
-                    help="UniProt TSV.gz with catalytic activity (see DATA_SOURCES.md)")
+                    help="UniProt TSV.gz with catalytic activity (see db/DATA_SOURCES.md)")
     ap.add_argument("--bkms", type=Path, required=True, help="Reactions_BKMS.tar.gz (or the extracted .csv)")
     ap.add_argument("--out", type=Path, default=Path("ecoli.csv"))
     ap.add_argument("--check", type=Path, help="released ecoli.csv to compare with")
