@@ -37,11 +37,11 @@ echo "Using $COMMAND_PKG for CatPred env"
 # Clone
 if [[ ! -d "${CATPRED_REPO}/.git" ]]; then
   echo "Cloning CatPred into ${CATPRED_REPO}..."
-  git clone "${CATPRED_GIT_URL}" "${CATPRED_REPO}"
-  git -C "${CATPRED_REPO}" checkout "${CATPRED_GIT_REF}"
+  # --branch takes a tag or branch; if the ref is missing, git leaves no clone behind.
+  git clone --branch "${CATPRED_GIT_REF}" "${CATPRED_GIT_URL}" "${CATPRED_REPO}"
 else
   echo "CatPred already cloned at ${CATPRED_REPO}."
-  echo "Note: the thesis results used tag ${CATPRED_GIT_REF}; this clone is at $(git -C "${CATPRED_REPO}" describe --tags --always)."
+  echo "Note: the thesis results used tag bees-thesis; this clone is at $(git -C "${CATPRED_REPO}" describe --tags --always)."
 fi
 
 # Pretrained data
