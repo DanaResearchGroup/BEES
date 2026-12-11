@@ -1,0 +1,31 @@
+# Local, non-secret path settings for BEES.
+#
+# Copy this file to bees.local.yaml in the BEES root (it is gitignored) and
+# uncomment the keys you need. BEES reads it at import, before any bees module.
+#
+# Precedence, highest first.
+#   1. the process environment (e.g. `export CATPRED_CHECKPOINT_BASE=...`)
+#   2. bees.local.yaml
+#   3. the env file that `make install` writes
+#
+# Only the keys below are accepted; any other key, or a value that is not a
+# string, stops BEES with an error. An empty value means "not set here".
+# A leading ~ expands to your home folder.
+
+# Folder of CatPred pretrained checkpoints (the "production" folder).
+# CATPRED_CHECKPOINT_BASE: ~/catpred_pipeline/data/pretrained/production
+
+# CatPred source checkout.
+# CATPRED_DIR: ~/CatPred
+
+# Python interpreter of the CatPred env (leave unset to use `conda run`).
+# CATPRED_PYTHON: ~/anaconda3/envs/catpred/bin/python
+
+# conda executable used to run CatPred.
+# CATPRED_CONDA_BIN: conda
+
+# Cache of CatPred predictions (a .pkl file).
+# BEES_CATPRED_CACHE: ~/.cache/bees/catpred_predictions.pkl
+
+# Cache folder of thermodynamics results.
+# BEES_THERMO_CACHE: ~/.cache/bees/thermo
