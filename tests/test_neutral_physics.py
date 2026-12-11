@@ -492,3 +492,22 @@ def test_minimal_calibrations_off_fires_no_fas_path(tmp_path, monkeypatch, fresh
         "haldane_reverse_kcat", 0) > 0
     for name in FAS_SHAPED:
         assert name not in on_disk["fired"], f"{name} fired with calibrations off"
+
+
+def test_fired_record_written_when_the_run_raises(tmp_path, monkeypatch, fresh_record):
+    import bees.main as bees_main
+    from bees.main import BEES
+
+    data = yaml.safe_load((REPO / "projects" / "minimal" / "input.yml").read_text())
+    data["project_directory"] = str(tmp_path / "project")
+    data["settings"]["output_directory"] = str(tmp_path / "out")
+
+    def boom(*_a, **_k):
+        fresh_record.hit("dgr_irreversibility")
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(bees_main, "resolve_db_path", boom)
+    with pytest.raises(RuntimeError, match="boom"):
+        BEES(data).execute()
+    on_disk = json.loads((tmp_path / "out" / "fired_rules.json").read_text())
+    assert on_disk["fired"] == {"dgr_irreversibility": 1}

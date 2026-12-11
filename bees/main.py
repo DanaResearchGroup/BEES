@@ -140,7 +140,11 @@ class BEES():
             return result
         finally:
             calibrations = getattr(self.bees_object.settings, "calibrations", None) or []
-            path = write_fired_record(self.output_directory, calibrations)
+            try:
+                path = write_fired_record(self.output_directory, calibrations)
+            except OSError as e:  # never mask the run's own exception
+                path = None
+                self.logger.warning(f"Could not write the fired-rules record: {e}")
             self.logger.info(f"Fired rules and calibration paths: {FIRED.counts()} ({path})")
             if isinstance(result, dict):
                 result["fired_rules"] = FIRED.counts()
