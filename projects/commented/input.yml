@@ -115,10 +115,14 @@ settings:
   kinetics_estimator: catpred
   ## kinetics_include_sd: if true, include uncertainty (SD) fields when available
   kinetics_include_sd: true
-  ## calibrations (optional): opt-in system-specific corrections, by name (bees/rules/calibrations/).
-  ## e.g. [fabI_enoyl_reductase_measured_kcat, tesa_long_chain_preference] for the FAS case study
+  ## calibrations (optional): opt-in system-specific corrections, by name (bees/rules/calibrations/
+  ## and bees/system_switches.py). Absent or empty = neutral: no FAS II-shaped path runs.
+  ## e.g. [fabI_enoyl_reductase_measured_kcat, tesa_long_chain_preference,
+  ##       hydrophobic_chain_length_km, acp_coa_thermo_substitution, acp_conserved_pool,
+  ##       ecoli_fas_curation] for the FAS case study
   calibrations: null
-  ## kinetics_ec_kcat_scale: DEPRECATED per-EC kcat multiplier; use calibrations instead
+  ## kinetics_ec_kcat_scale: DEPRECATED per-EC kcat multiplier; use calibrations instead.
+  ## Applied only when 'kinetics_ec_kcat_scale' is also listed in calibrations.
   kinetics_ec_kcat_scale: null
   ## smiles_mode: how BEES resolves missing/ambiguous SMILES ('auto' or 'interactive')
   smiles_mode: auto
