@@ -12,6 +12,7 @@ import yaml
 
 from bees.common import BEES_PATH
 from bees.rules import load_rules
+from bees.system_switches import known_calibrations
 from bees.schema import InputBase
 
 _INPUTS = sorted(
@@ -29,6 +30,6 @@ def test_project_input_validates(path):
     with open(path) as fh:
         data = yaml.safe_load(fh)
     parsed = InputBase(**data)
-    rules = load_rules()
+    known = known_calibrations(load_rules())
     for name in parsed.settings.calibrations or []:
-        rules.by_name(name)
+        assert name in known, f"unknown calibration {name!r}"

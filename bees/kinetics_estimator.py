@@ -20,6 +20,7 @@ from typing import Dict, Optional
 
 import pandas as pd
 from bees.common import canonical_smiles, log10_sd_to_linear_sd
+from bees.fired import FIRED
 
 @dataclass(frozen=True)
 class EstimatedKinetics:
@@ -181,6 +182,7 @@ class CatPredEstimator(BaseKineticsEstimator):
         if factor is None:
             return raw
         scaled = raw.kcat * factor
+        FIRED.hit("kinetics_ec_kcat_scale")
         msg = (
             f"Applied ec_kcat_scale[{ec_number}]={factor:g}: "
             f"kcat {raw.kcat:.4g} -> {scaled:.4g} s^-1"

@@ -14,6 +14,7 @@ from typing import Dict, Optional
 
 from bees.thermodynamics import CompoundSubstitutor
 from bees.cofactors import ACP_SUFFIX, COA_TAIL, ACYL_CHAIN_SMILES
+from bees.fired import FIRED
 
 import logging
 logger = logging.getLogger("BEES")
@@ -43,14 +44,24 @@ class AcylACPSubstitutor(CompoundSubstitutor):
       - For non-ACP labels, do nothing (pass through whatever the caller had).
 
     extra_mappings: label → SMILES dict injected from input YAML field
-    `thermo_smiles_substitutions`. Takes precedence over the built-in tables.
+    `thermo_smiles_substitutions`. Takes precedence over the built-in tables, and applies
+    whether or not the ACP path is on.
+
+    acp_to_coa: the calibration switch `acp_coa_thermo_substitution`. Off by default: the
+    acyl tables cover FAS II acyl groups only, so the ACP path is a FAS II calibration.
     """
 
-    def __init__(self, extra_mappings: Optional[Dict[str, str]] = None):
+    def __init__(
+        self,
+        extra_mappings: Optional[Dict[str, str]] = None,
+        acp_to_coa: bool = False,
+    ):
         self._extra: Dict[str, str] = {
             k.lower().strip(): v
             for k, v in (extra_mappings or {}).items()
         }
+        # Calibration switch `acp_coa_thermo_substitution`; off keeps user mappings only.
+        self._acp_to_coa = bool(acp_to_coa)
 
     def substitute(self, label: str, smiles: Optional[str]) -> Optional[str]:
         label_lc = label.lower().strip()
@@ -58,8 +69,14 @@ class AcylACPSubstitutor(CompoundSubstitutor):
         if label_lc in self._extra:
             return self._extra[label_lc]
 
-        if not label_lc.endswith(ACP_SUFFIX):
+        if not self._acp_to_coa or not label_lc.endswith(ACP_SUFFIX):
             return None
+        out = self._acp_substitute(label, label_lc, smiles)
+        if out is not None:
+            FIRED.hit("acp_coa_thermo_substitution")
+        return out
+
+    def _acp_substitute(self, label: str, label_lc: str, smiles: Optional[str]) -> Optional[str]:
 
         acyl = label_lc[: -len(ACP_SUFFIX)]
 

@@ -22,6 +22,8 @@ class RateLawOptions:
 
     enzyme_competition: bool = False
     competition_products: bool = True
+    # Calibration switch `acp_conserved_pool` (FAS II carrier pool in the Conservator).
+    acp_conserved_pool: bool = False
 
 
 @dataclass

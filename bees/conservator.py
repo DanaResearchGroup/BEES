@@ -12,6 +12,8 @@ from typing import Callable, List, Optional, Sequence, Tuple
 
 import numpy as np
 
+from bees.fired import FIRED
+
 
 # A raw concentration below -this (mM) is not solver round-off; clipping it adds mass.
 SIGNIFICANT_NEGATIVE_MM = 1e-6
@@ -26,8 +28,10 @@ class ConservedPool:
     count: Callable[[str], int]
 
 
+# The FAS II acyl-carrier pool; on only with the calibration switch `acp_conserved_pool`.
+ACP_POOL = ConservedPool("[ACP]", "holo-[acp]", lambda lc: lc.count("[acp]"))
+
 DEFAULT_CONSERVED_POOLS: Tuple[ConservedPool, ...] = (
-    ConservedPool("[ACP]", "holo-[acp]", lambda lc: lc.count("[acp]")),
     ConservedPool(
         "CoA",
         "coenzyme a",
@@ -40,6 +44,11 @@ DEFAULT_CONSERVED_POOLS: Tuple[ConservedPool, ...] = (
     ConservedPool("NADP+/H", "nadp", lambda lc: 1 if lc in ("nadp", "nadph") else 0),
     ConservedPool("NAD+/H", "nad", lambda lc: 1 if lc in ("nad", "nadh") else 0),
 )
+
+
+def conserved_pools(acp: bool = False) -> Tuple[ConservedPool, ...]:
+    """The default pools, plus the [ACP] pool when the `acp_conserved_pool` switch is on."""
+    return ((ACP_POOL,) if acp else ()) + DEFAULT_CONSERVED_POOLS
 
 
 @dataclass
@@ -78,6 +87,8 @@ class Conservator:
             ]
             if not pool_items:
                 continue
+            if pool is ACP_POOL:
+                FIRED.hit("acp_conserved_pool")
             donor_idx = next(
                 (i for i, lc in enumerate(self._labels_lc) if lc == pool.donor_lc),
                 None,

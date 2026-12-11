@@ -16,6 +16,7 @@ from bees.flux_calculator import (
 )
 from bees.reaction_generator import GeneratedReaction, ReactionGenerator, reaction_signature
 from bees.simulator import ODESimulator, SimulationResult
+from bees.system_switches import calibration_enabled
 
 @dataclass
 class EnlargerResult:
@@ -101,6 +102,7 @@ class IterativeEnlarger:
         self.model = CoreEdgeModel()
         self.model.rate_law_options = RateLawOptions(
             enzyme_competition=getattr(settings, "enzyme_competition", False) is True,
+            acp_conserved_pool=calibration_enabled(settings, "acp_conserved_pool"),
         )
         self._profiles: List[SimulationResult] = []
         self._edge_species_created_iter: Dict[str, int] = {}
@@ -783,8 +785,13 @@ class IterativeEnlarger:
     def _build_substitutor(self):
         """Build a CompoundSubstitutor with any user-supplied extra mappings."""
         from bees.substitutor_registry import AcylACPSubstitutor
-        extra = getattr(self.bees_object.settings, "thermo_smiles_substitutions", None) or {}
-        return AcylACPSubstitutor(extra_mappings=extra)
+        from bees.system_switches import calibration_enabled
+        settings = self.bees_object.settings
+        extra = getattr(settings, "thermo_smiles_substitutions", None) or {}
+        return AcylACPSubstitutor(
+            extra_mappings=extra,
+            acp_to_coa=calibration_enabled(settings, "acp_coa_thermo_substitution"),
+        )
 
     def _build_thermo_engine(self):
         """Construct ThermoEngine from Environment settings. Returns None if unavailable."""

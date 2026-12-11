@@ -1,6 +1,7 @@
-"""BEES physics rules — always-on physical-chemistry corrections.
+"""BEES physics rules — physical-chemistry corrections.
 
-Opt-in FAS calibrations: bees.rules.calibrations.fas.
+All are always-on laws except ``hydrophobic_chain_length_km``, which is a calibration (opt-in
+via settings.calibrations). Opt-in FAS calibrations: bees.rules.calibrations.fas.
 """
 
 from __future__ import annotations
@@ -259,6 +260,10 @@ RULES.register(
 RULES.register(
     HydrophobicChainLengthKm(
         name="hydrophobic_chain_length_km",
+        # Off unless listed in settings.calibrations: the reference chain (n_ref = 2) assumes
+        # the base Km was measured on an acetyl substrate, as for the FAS II priors.
+        kind="calibration",
+        enabled=False,
         description=(
             "Scale acyl Km by exp(ΔG_CH2·(n−n_ref)/RT), ΔG_CH2≈−1.0 kJ/mol: substrates, and "
             "products that keep the substrate's carrier."
