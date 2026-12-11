@@ -187,25 +187,32 @@ class RuleRegistry:
                 self._baselines[key] = _snapshot_reaction(rxn)
             _restore_reaction(rxn, self._baselines[key])
 
+        from bees.fired import FIRED
+
         for rule in self.enabled_rules():
             for rxn in reactions:
                 if rule.applies_to(rxn):
                     rule.apply(rxn)
+                    FIRED.hit(rule.name)
                     logger.debug("applied %s to %s", rule.name, rxn)
 
     def configure_calibrations(self, names: Optional[Iterable[str]]) -> None:
         """Enable exactly the named calibrations; disable the rest.
 
+        Names may also be system switches (``bees.system_switches``), which are not rules.
+
         Physics laws are never touched. Clears prior-run leakage on the global
         registry when called each enlarger iteration with ``settings.calibrations``.
         """
+        from bees.system_switches import SYSTEM_SWITCHES, known_calibrations
+
         requested = list(names or [])
         by_name = {r.name: r for r in self._rules}
-        calibration_names = sorted(
-            r.name for r in self._rules if getattr(r, "kind", "law") == "calibration"
-        )
+        calibration_names = known_calibrations(self)
         for name in requested:
             rule = by_name.get(name)
+            if rule is None and name in SYSTEM_SWITCHES:
+                continue  # a non-rule switch, read where its path runs
             if rule is None:
                 raise ValueError(
                     f"Unknown calibration {name!r}. Available calibrations: {calibration_names}"
