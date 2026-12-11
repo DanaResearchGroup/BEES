@@ -31,6 +31,12 @@ from your BKMS download at build time. The other 40 hand-added rows are in
    - 54 added FAS rows: 38 chain-length rows inferred from generic UniProt reactions,
      12 from BKMS, 2 unsaturated-termination rows and 2 extra UniProt-style rows.
    - 18 single cells (`row_exceptions.csv`).
+
+   At run time this curation is the calibration switch `ecoli_fas_curation`
+   (`db/ecoli_curation.py`), on only when named in `settings.calibrations`. Off, the loader
+   removes the 54 added rows and reverts the 9 edited `compound_smiles` cells to the per-name
+   table values; the other 9 edited cells are provenance the engine does not read. The 14
+   dropped rows are not restored: their content exists only in the 2026-04-20 UniProt file.
 5. **Ordering**: the released file orders some JSON keys in a fixed way that the script
    reproduces: compound names sorted case-insensitively; ACP-proxy entries in order of
    appearance in the reaction, with `malonyl-[ACP]` last.
