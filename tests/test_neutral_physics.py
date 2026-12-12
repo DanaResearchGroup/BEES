@@ -263,6 +263,34 @@ class TestAcpPool:
 
         assert RateLawOptions().acp_conserved_pool is False
 
+    @pytest.mark.parametrize("switch", [False, True], ids=["switch-off", "switch-on"])
+    def test_depletion_gate_acts_with_the_switch_off_and_on(self, switch, fresh_record):
+        """Upstream's depletion gate has no switch: AcpS stops at apo-[ACP] depletion either way.
+
+        The gate acts in the rate, before the Conservator clips the state; the switch only
+        decides whether the [ACP] pool is redistributed at clip time.
+        """
+        from unittest.mock import MagicMock
+
+        from bees.core_edge_model import RateLawOptions
+        from bees.simulator import ODESimulator
+        from test_depletion_gate import _acp_model
+
+        model = _acp_model()
+        model.rate_law_options = RateLawOptions(acp_conserved_pool=switch)
+        logger = MagicMock()
+        result = ODESimulator(model, logger=logger).simulate(end_time=3000.0)
+
+        assert result.success
+        idx = {lab.lower(): i for i, lab in enumerate(result.species_labels)}
+        apo = result.y[idx["apo-[acp]"]]
+        total = apo + result.y[idx["holo-[acp]"]]
+        assert apo[-1] < 1e-5
+        np.testing.assert_allclose(total, 0.01, rtol=1e-6)
+        assert any("no Km" in str(c) for c in logger.warning.call_args_list)
+        fired = fresh_record.counts().get("acp_conserved_pool", 0)
+        assert (fired > 0) is switch
+
 
 # ---------------------------------------------------------------------------
 # 4. hand curation of db/ecoli.csv
