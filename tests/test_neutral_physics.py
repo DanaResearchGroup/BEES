@@ -521,7 +521,6 @@ class _StubEstimator:
 def test_minimal_calibrations_off_fires_no_fas_path(tmp_path, monkeypatch, fresh_record):
     import bees.main as bees_main
     import bees.reaction_generator as rg
-    from bees.main import BEES
 
     data = yaml.safe_load((REPO / "projects" / "minimal" / "input.yml").read_text())
     assert not data["settings"].get("calibrations")
@@ -535,7 +534,7 @@ def test_minimal_calibrations_off_fires_no_fas_path(tmp_path, monkeypatch, fresh
     # Offline: no eQuilibrator database download (thermo takes the disabled path).
     monkeypatch.setenv("BEES_DISABLE_THERMO", "1")
 
-    result = BEES(data).execute()
+    result = bees_main.BEES(data).execute()
 
     assert result["success"], result.get("message")
     on_disk = json.loads((tmp_path / "out" / "fired_rules.json").read_text())
@@ -550,7 +549,6 @@ def test_minimal_calibrations_off_fires_no_fas_path(tmp_path, monkeypatch, fresh
 
 def test_fired_record_written_when_the_run_raises(tmp_path, monkeypatch, fresh_record):
     import bees.main as bees_main
-    from bees.main import BEES
 
     data = yaml.safe_load((REPO / "projects" / "minimal" / "input.yml").read_text())
     data["project_directory"] = str(tmp_path / "project")
@@ -562,6 +560,6 @@ def test_fired_record_written_when_the_run_raises(tmp_path, monkeypatch, fresh_r
 
     monkeypatch.setattr(bees_main, "resolve_db_path", boom)
     with pytest.raises(RuntimeError, match="boom"):
-        BEES(data).execute()
+        bees_main.BEES(data).execute()
     on_disk = json.loads((tmp_path / "out" / "fired_rules.json").read_text())
     assert on_disk["fired"] == {"dgr_irreversibility": 1}
