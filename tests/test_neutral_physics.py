@@ -372,6 +372,32 @@ class TestEcoliCuration:
         assert fresh_record.counts().get("ecoli_fas_curation", 0) == 0
         assert fresh_record.notes() == []
 
+    def test_off_reverts_only_cells_that_hold_the_curated_value(self, tmp_path, caplog):
+        from db.ecoli_curation import apply_curation_switch
+
+        path, _added, ex, smiles = _write_ecoli(tmp_path)
+        with open(path, newline="") as f:
+            plain, _added_row, curated = list(csv.DictReader(f))
+        user_value = "OC(=O)C(O)COP(O)(O)=O"
+        assert user_value not in (json.loads(ex["value"]), smiles.get(ex["key"]))
+        user_edit = dict(curated, compound_smiles=json.dumps({ex["key"]: user_value}))
+
+        with caplog.at_level("WARNING", logger="BEES"):
+            out, n_curated = apply_curation_switch([plain, user_edit], enabled=False)
+        assert json.loads(out[1]["compound_smiles"]) == {ex["key"]: user_value}
+        assert n_curated == 0
+        warnings = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+        assert len(warnings) == 1
+        assert ex["index"] in warnings[0] and ex["key"] in warnings[0]
+        assert user_value not in warnings[0]
+
+        caplog.clear()
+        with caplog.at_level("WARNING", logger="BEES"):
+            out, n_curated = apply_curation_switch([plain, curated], enabled=False)
+        assert json.loads(out[1]["compound_smiles"]) == {ex["key"]: smiles[ex["key"]]}
+        assert n_curated == 1
+        assert not [r for r in caplog.records if r.levelname == "WARNING"]
+
 
 # ---------------------------------------------------------------------------
 # 5. settings.kinetics_ec_kcat_scale
