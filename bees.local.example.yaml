@@ -9,8 +9,9 @@
 #   3. the env file that `make install` writes
 #
 # Only the keys below are accepted; any other key, or a value that is not a
-# string, stops BEES with an error. An empty value means "not set here".
-# A leading ~ expands to your home folder.
+# string, stops BEES with an error. A key with no value (`KEY:`) or null means
+# "not set here", so the next source down applies; `KEY: ""` sets an empty
+# string. A leading ~ expands to your home folder.
 
 # Folder of CatPred pretrained checkpoints (the "production" folder).
 # CATPRED_CHECKPOINT_BASE: ~/catpred_pipeline/data/pretrained/production
@@ -18,7 +19,9 @@
 # CatPred source checkout.
 # CATPRED_DIR: ~/CatPred
 
-# Python interpreter of the CatPred env (leave unset to use `conda run`).
+# Python interpreter of the CatPred env. `make install` writes one into its env
+# file, and leaving this key unset keeps that one. Set it to "" to run CatPred
+# through `conda run` instead.
 # CATPRED_PYTHON: ~/anaconda3/envs/catpred/bin/python
 
 # conda executable used to run CatPred.

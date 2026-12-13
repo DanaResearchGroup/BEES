@@ -44,7 +44,9 @@ make install          # BEES + CatPred
 folder or checkout, copy `bees.local.example.yaml` to `bees.local.yaml` in the BEES root (it is
 gitignored) and set `CATPRED_CHECKPOINT_BASE`, `CATPRED_DIR` or the other listed path keys. A
 variable already set in your shell wins over both files, and `bees.local.yaml` wins over the file
-that `make install` writes. Example for one run:
+that `make install` writes. A key with no value (`KEY:`) is not set there, so the next source
+applies. `make install` records the CatPred env's interpreter as `CATPRED_PYTHON`; to run CatPred
+through `conda run` instead, set `CATPRED_PYTHON: ""` in `bees.local.yaml`. Example for one run:
 `CATPRED_CHECKPOINT_BASE=/data/ckpt/production ./BEES.py -i input.yml`.
 
 ## Quick start
