@@ -166,3 +166,21 @@ def test_bees_py_uses_the_module():
     assert "os.environ[key] = val" not in source
     # The load must run before any bees module is imported.
     assert source.index("load_local_env(") < source.index("import bees.common")
+
+
+def test_empty_yaml_string_overrides_env_file_interpreter(local_env, tmp_path):
+    # CatPredEstimator uses conda run when CATPRED_PYTHON is empty, so an explicit ""
+    # in bees.local.yaml is how a user picks conda run over the installed interpreter.
+    _write(tmp_path, ENV_FILE, 'export CATPRED_PYTHON="/env/catpred/bin/python"\n')
+    _write(tmp_path, YAML_FILE, 'CATPRED_PYTHON: ""\n')
+    environ = {}
+    local_env.load_local_env(tmp_path, environ)
+    assert environ["CATPRED_PYTHON"] == ""
+
+
+def test_null_yaml_interpreter_keeps_env_file_value(local_env, tmp_path):
+    _write(tmp_path, ENV_FILE, 'export CATPRED_PYTHON="/env/catpred/bin/python"\n')
+    _write(tmp_path, YAML_FILE, "CATPRED_PYTHON:\n")
+    environ = {}
+    local_env.load_local_env(tmp_path, environ)
+    assert environ["CATPRED_PYTHON"] == "/env/catpred/bin/python"
