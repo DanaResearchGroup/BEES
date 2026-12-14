@@ -7,7 +7,7 @@ DEVTOOLS_DIR := devtools
 all: help
 
 help:
-	@echo "BEES - Biochemical Engine for Enzymatic kinetic modelS"
+	@echo "BEES - Biochemical Engine for Enzymatic Reactions"
 	@echo ""
 	@echo "Installation (run from BEES repo root):"
 	@echo "  make install        Install BEES + CatPred"

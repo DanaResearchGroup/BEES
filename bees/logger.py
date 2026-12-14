@@ -196,7 +196,7 @@ class Logger(object):
         self.always(f'BEES execution initiated on {time.asctime()}\n\n'
                     f'################################################################\n'
                     f'#                                                              #\n'
-                    f'#       Biochemical Engine for Enzymatic modelS (BEES)         #\n'
+                    f'#       Biochemical Engine for Enzymatic Reactions (BEES)      #\n'
                     f'#                                                              #\n'
                     f'#                                                              #\n'
                     f'#       Version:{VERSION}{" " * (10 - len(str(VERSION)))}                                     #\n'

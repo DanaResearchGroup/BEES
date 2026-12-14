@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 r"""
-Executable wrapper for BEES (Biochemical Engine for Enzymatic kinetic modelS)
+Executable wrapper for BEES (Biochemical Engine for Enzymatic Reactions)
 
 
 For linux users:
