@@ -25,18 +25,16 @@ import argparse
 # (e.g. CATPRED_PYTHON in CatPredEstimator) are resolved at class-definition time.
 _repo_root = os.path.dirname(os.path.abspath(__file__))
 _env_bees = os.path.join(_repo_root, ".env.bees")
-if os.path.isfile(_env_bees):
-    with open(_env_bees) as f:
-        for line in f:
-            line = line.strip()
-            if not line or line.startswith("#"):
-                continue
-            m = re.match(r"^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$", line)
-            if m:
-                key, val = m.group(1), m.group(2).strip()
-                if (val.startswith('"') and val.endswith('"')) or (val.startswith("'") and val.endswith("'")):
-                    val = val[1:-1]
-                os.environ[key] = val
+# Load bees/local_env.py by file path: importing it as bees.local_env would
+# run bees/__init__.py, which reads the CatPred variables at import.
+import importlib.util as _ilu
+
+_spec = _ilu.spec_from_file_location(
+    "bees_local_env", os.path.join(_repo_root, "bees", "local_env.py")
+)
+_local_env = _ilu.module_from_spec(_spec)
+_spec.loader.exec_module(_local_env)
+_local_env.load_local_env(_repo_root, os.environ)
 
 import bees.common as common
 from bees.main import BEES

@@ -100,3 +100,6 @@ AGENTS.md
  
 # --- on_work (local scratch / future features; not tracked) ---
 on_work
+
+# Local path config (see bees.local.example.yaml)
+bees.local.yaml

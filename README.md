@@ -40,6 +40,15 @@ make install          # BEES + CatPred
 
 `make install` creates the `bees_env` conda env, clones CatPred into the **parent** directory of BEES (`../CatPred`, `../catpred_pipeline`), downloads pretrained data (~1 GB), and writes `.env.bees` in the BEES root. New CatPred clones use a pinned version. Set `CATPRED_GIT_REF` to use another tag or branch. For an existing clone, check out the desired version manually. BEES loads `.env.bees` automatically (it is gitignored).
 
+**Local paths without editing the install file.** To point BEES at another CatPred checkpoint
+folder or checkout, copy `bees.local.example.yaml` to `bees.local.yaml` in the BEES root (it is
+gitignored) and set `CATPRED_CHECKPOINT_BASE`, `CATPRED_DIR` or the other listed path keys. A
+variable already set in your shell wins over both files, and `bees.local.yaml` wins over the file
+that `make install` writes. A key with no value (`KEY:`) is not set there, so the next source
+applies. `make install` records the CatPred env's interpreter as `CATPRED_PYTHON`; to run CatPred
+through `conda run` instead, set `CATPRED_PYTHON: ""` in `bees.local.yaml`. Example for one run:
+`CATPRED_CHECKPOINT_BASE=/data/ckpt/production ./BEES.py -i input.yml`.
+
 ## Quick start
 
 ```bash
