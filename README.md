@@ -154,7 +154,6 @@ system acts on another system's input. These paths are shaped by fatty-acid synt
 | `acp_coa_thermo_substitution` | Gives acyl-[ACP] labels the acyl-CoA SMILES for thermodynamics, and rebuilds acyl-[ACP] SMILES in the database loader from the FAS II acyl tables. |
 | `acp_conserved_pool` | Adds the `[ACP]` conserved pool (donor holo-[ACP]) to the negative-concentration projection. |
 | `ecoli_fas_curation` | Keeps the hand curation of `db/ecoli.csv`. Off, the loader removes the 54 hand-added FAS rows and reverts the hand-edited SMILES cells that still hold their curated value (a cell edited since the build is left as written and logged). The 14 hand-dropped rows cannot be restored: they need the 2026-04-20 UniProt file. |
-| `kinetics_ec_kcat_scale` | Applies the deprecated `settings.kinetics_ec_kcat_scale` multipliers. Off, they are ignored with a warning. |
 
 Each run writes `fired_rules.json` to its output folder: the enabled calibrations, how many
 times each rule or switched path fired, and notes on what a switch could not do. The run

@@ -1,12 +1,11 @@
 """Neutral engine: with calibrations off, no path shaped by FAS II fires on another system.
 
-Five FAS-shaped paths sit behind names in ``settings.calibrations`` (off by default):
+Four FAS-shaped paths sit behind names in ``settings.calibrations`` (off by default):
 
 1. ``hydrophobic_chain_length_km`` (rule, reference chain from the FAS priors)
 2. ``acp_coa_thermo_substitution`` (acyl-[ACP] -> acyl-CoA thermo SMILES, ACP SMILES rebuild)
 3. ``acp_conserved_pool`` (the [ACP] conserved pool of the Conservator)
 4. ``ecoli_fas_curation`` (hand-curated FAS rows and cells of db/ecoli.csv)
-5. ``kinetics_ec_kcat_scale`` (deprecated per-EC kcat multipliers from the input)
 
 A run keeps a record of which rules and switched paths fired (name -> count), on the result
 dict and in ``<output>/fired_rules.json``.
@@ -31,7 +30,6 @@ FAS_SHAPED = (
     "acp_coa_thermo_substitution",
     "acp_conserved_pool",
     "ecoli_fas_curation",
-    "kinetics_ec_kcat_scale",
 )
 
 
@@ -147,9 +145,8 @@ class TestSwitchList:
     @pytest.mark.parametrize("path", FAS_INPUTS, ids=lambda p: p.parent.name)
     def test_fas_inputs_name_the_fas_switches(self, path):
         cal = yaml.safe_load(path.read_text())["settings"]["calibrations"]
-        for name in FAS_SHAPED[:4]:
+        for name in FAS_SHAPED:
             assert name in cal, f"{path.parent.name} must keep {name} on"
-        assert "kinetics_ec_kcat_scale" not in cal
 
 
 # ---------------------------------------------------------------------------
@@ -397,49 +394,6 @@ class TestEcoliCuration:
         assert json.loads(out[1]["compound_smiles"]) == {ex["key"]: smiles[ex["key"]]}
         assert n_curated == 1
         assert not [r for r in caplog.records if r.levelname == "WARNING"]
-
-
-# ---------------------------------------------------------------------------
-# 5. settings.kinetics_ec_kcat_scale
-# ---------------------------------------------------------------------------
-
-class TestKcatScaleSwitch:
-    def _generator(self, tmp_path, monkeypatch, calibrations):
-        from types import SimpleNamespace
-
-        import bees.reaction_generator as rg
-
-        captured = {}
-
-        def fake_build(name, include_sd=False, ec_kcat_scale=None):
-            captured["scale"] = ec_kcat_scale
-            return SimpleNamespace(name="stub")
-
-        monkeypatch.setattr(rg, "build_estimator", fake_build)
-        gen = rg.ReactionGenerator.__new__(rg.ReactionGenerator)
-        gen.kinetics_estimator = None
-        gen.logger = _logger(tmp_path)
-        gen.bees_object = SimpleNamespace(settings=SimpleNamespace(
-            estimate_kinetics=True, kinetics_estimator="catpred", kinetics_include_sd=False,
-            kinetics_ec_kcat_scale={"EC 1.3.1.9": 5.0}, calibrations=calibrations))
-        with pytest.warns(DeprecationWarning):
-            gen.ensure_estimator_initialized()
-        return captured["scale"]
-
-    def test_off_ignores_the_scale(self, tmp_path, monkeypatch):
-        assert not self._generator(tmp_path, monkeypatch, [])
-
-    def test_on_passes_the_scale(self, tmp_path, monkeypatch):
-        assert self._generator(tmp_path, monkeypatch, ["kinetics_ec_kcat_scale"]) == {"EC 1.3.1.9": 5.0}
-
-    def test_scaling_is_recorded(self, fresh_record):
-        from bees.kinetics_estimator import CatPredEstimator, EstimatedKinetics
-
-        est = CatPredEstimator.__new__(CatPredEstimator)
-        est.ec_kcat_scale = {"EC 1.3.1.9": 5.0}
-        out = est._apply_kcat_scaling(EstimatedKinetics(kcat=2.0, source="x"), "EC 1.3.1.9")
-        assert out.kcat == 10.0
-        assert fresh_record.counts()["kinetics_ec_kcat_scale"] == 1
 
 
 # ---------------------------------------------------------------------------

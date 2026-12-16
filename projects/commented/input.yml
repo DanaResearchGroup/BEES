@@ -121,9 +121,6 @@ settings:
   ##       hydrophobic_chain_length_km, acp_coa_thermo_substitution, acp_conserved_pool,
   ##       ecoli_fas_curation] for the FAS case study
   calibrations: null
-  ## kinetics_ec_kcat_scale: DEPRECATED per-EC kcat multiplier; use calibrations instead.
-  ## Applied only when 'kinetics_ec_kcat_scale' is also listed in calibrations.
-  kinetics_ec_kcat_scale: null
   ## smiles_mode: how BEES resolves missing/ambiguous SMILES ('auto' or 'interactive')
   smiles_mode: auto
 

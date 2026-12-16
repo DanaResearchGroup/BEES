@@ -122,28 +122,9 @@ class ReactionGenerator:
         try:
             if hasattr(self.bees_object, "settings") and getattr(self.bees_object.settings, "estimate_kinetics", False):
                 include_sd = getattr(self.bees_object.settings, "kinetics_include_sd", False)
-                ec_kcat_scale = getattr(self.bees_object.settings, "kinetics_ec_kcat_scale", None)
-                if ec_kcat_scale:
-                    # DEPRECATED: YAML per-EC kcat multipliers; use settings.calibrations.
-                    import warnings
-                    msg = (
-                        "settings.kinetics_ec_kcat_scale is deprecated and experiment-only: "
-                        "it applies un-reviewed per-EC kcat multipliers straight from the input "
-                        "(a fitting surface). Use settings.calibrations (declared, parameter-locked "
-                        "calibration rules) for production fitted corrections."
-                    )
-                    warnings.warn(msg, DeprecationWarning, stacklevel=2)
-                    self.logger.warning(f"DEPRECATION: {msg}")
-                    if not calibration_enabled(self.bees_object.settings, "kinetics_ec_kcat_scale"):
-                        self.logger.warning(
-                            "settings.kinetics_ec_kcat_scale is ignored: list "
-                            "'kinetics_ec_kcat_scale' in settings.calibrations to apply it."
-                        )
-                        ec_kcat_scale = None
                 self.kinetics_estimator = build_estimator(
                     getattr(self.bees_object.settings, "kinetics_estimator", None),
                     include_sd=include_sd,
-                    ec_kcat_scale=ec_kcat_scale,
                 )
                 if self.kinetics_estimator:
                     self.logger.info(f"Kinetics estimation enabled: {self.kinetics_estimator.name}")

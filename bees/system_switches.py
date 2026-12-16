@@ -22,9 +22,6 @@ SYSTEM_SWITCHES: dict[str, str] = {
         "db/ecoli.csv: keep the 54 hand-added FAS rows and the 18 hand-edited cells. Off removes "
         "them; the 14 hand-dropped rows cannot be restored (they need the 2026-04-20 UniProt file)."
     ),
-    "kinetics_ec_kcat_scale": (
-        "Honour the deprecated settings.kinetics_ec_kcat_scale per-EC kcat multipliers."
-    ),
 }
 
 
