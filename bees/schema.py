@@ -148,8 +148,6 @@ class Settings(BaseModel):
     estimate_kinetics: bool = False
     kinetics_estimator: Optional[Literal['catpred']] = None
     kinetics_include_sd: bool = True
-    # DEPRECATED: YAML kcat scale; use settings.calibrations.
-    kinetics_ec_kcat_scale: Optional[Dict[str, Annotated[float, Field(gt=0)]]] = None
     calibrations: Optional[List[str]] = None  
     smiles_mode: Literal['auto', 'interactive'] = 'auto'
 

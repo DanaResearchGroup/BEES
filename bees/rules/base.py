@@ -187,10 +187,13 @@ class RuleRegistry:
                 self._baselines[key] = _snapshot_reaction(rxn)
             _restore_reaction(rxn, self._baselines[key])
 
+        from bees.fired import FIRED
+
         for rule in self.enabled_rules():
             for rxn in reactions:
                 if rule.applies_to(rxn):
                     rule.apply(rxn)
+                    FIRED.hit(rule.name)
                     logger.debug("applied %s to %s", rule.name, rxn)
 
     def configure_calibrations(self, names: Optional[Iterable[str]]) -> None:

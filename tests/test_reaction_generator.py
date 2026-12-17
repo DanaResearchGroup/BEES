@@ -291,7 +291,10 @@ def _ecoli_generator(tmp_path, species_labels):
         species=[SimpleNamespace(label=lab, smiles=None) for lab in species_labels],
         enzymes=[],
         environment=SimpleNamespace(temperature=None, pH=None),
-        settings=SimpleNamespace(estimate_kinetics=False, smiles_mode="auto"),
+        settings=SimpleNamespace(
+            estimate_kinetics=False, smiles_mode="auto",
+            calibrations=None,
+        ),
     )
     gen = ReactionGenerator(bees, Logger(str(tmp_path), None, 0.0), str(tmp_path))
     gen.load_kinetic_database(ecoli_csv, ontology=ontology)

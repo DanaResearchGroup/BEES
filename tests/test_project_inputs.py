@@ -32,3 +32,7 @@ def test_project_input_validates(path):
     rules = load_rules()
     for name in parsed.settings.calibrations or []:
         rules.by_name(name)
+    if f"{os.sep}fattyAcidSynthesis{os.sep}" in path:
+        named = set(parsed.settings.calibrations or [])
+        assert "fabI_enoyl_reductase_measured_kcat" in named
+        assert "tesa_long_chain_preference" in named

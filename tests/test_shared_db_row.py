@@ -175,7 +175,11 @@ def test_chain_length_km_scales_once_per_reaction(monkeypatch):
     _estimator, by_enzyme = _generate_pair()
     load_rules()
     monkeypatch.setattr(RULES, "_baselines", {})
-    RULES.apply_all([by_enzyme["FabA"], by_enzyme["FabZ"]])
+    RULES.configure_calibrations([])
+    try:
+        RULES.apply_all([by_enzyme["FabA"], by_enzyme["FabZ"]])
+    finally:
+        RULES.configure_calibrations([])
     once = _factor()
     assert by_enzyme["FabA"].kinetics.km_per_substrate[_SUB] == pytest.approx(0.040 * once)
     assert by_enzyme["FabZ"].kinetics.km_per_substrate[_SUB] == pytest.approx(0.050 * once)

@@ -31,6 +31,10 @@ from your BKMS download at build time. The other 40 hand-added rows are in
    - 54 added FAS rows: 38 chain-length rows inferred from generic UniProt reactions,
      12 from BKMS, 2 unsaturated-termination rows and 2 extra UniProt-style rows.
    - 18 single cells (`row_exceptions.csv`).
+
+   The loader reads `db/ecoli.csv` as published. It does not drop the added rows or revert
+   the edited cells. The 14 dropped rows are already absent from the published file: their
+   content exists only in the 2026-04-20 UniProt file.
 5. **Ordering**: the released file orders some JSON keys in a fixed way that the script
    reproduces: compound names sorted case-insensitively; ACP-proxy entries in order of
    appearance in the reaction, with `malonyl-[ACP]` last.

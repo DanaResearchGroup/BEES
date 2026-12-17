@@ -8,6 +8,7 @@ import json
 from typing import Dict, List, Optional, Any, Tuple, Set, Union
 from dataclasses import dataclass
 from bees.logger import Logger
+from bees.fired import FIRED
 from bees.common import get_ontology_equivalents, canonical_smiles
 from bees.cofactors import (
     ACYL_CHAIN_SMILES,
@@ -219,6 +220,7 @@ class ReactionDatabase:
                 chain = ACYL_CHAIN_SMILES.get(acyl)
                 if chain is not None:
                     corrected[name] = chain + PPANT_HANDLE
+                    FIRED.hit("acp_coa_thermo_substitution")
                     continue
             corrected[name] = smi
         return corrected

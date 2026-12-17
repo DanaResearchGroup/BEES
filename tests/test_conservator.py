@@ -7,7 +7,10 @@ from bees.conservator import Conservator, ConservedPool
 
 
 class TestConservator:
-    """Regression: donor species must stay nonnegative after pool redistribution."""
+    """Regression: donor species must stay nonnegative after pool redistribution.
+
+    The [ACP] pool is in the default pool list.
+    """
 
     def test_donor_negative_only_resets_donor(self):
         labels = ["holo-[ACP]", "malonyl-[ACP]"]

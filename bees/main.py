@@ -15,6 +15,7 @@ from typing import Any, Dict
 
 import bees.common as common
 from bees.logger import Logger
+from bees.fired import FIRED, write_fired_record
 from bees.schema import InputBase
 from bees.reaction_generator import ReactionGenerator
 from bees.enlarger import IterativeEnlarger
@@ -126,6 +127,31 @@ class BEES():
         )
 
     def execute(self):
+        """Run the pipeline (see ``_execute``) and keep the fired-rules record.
+
+        The record (rule name -> count) is reset at the start, returned as
+        ``result["fired_rules"]`` and written to ``<output_directory>/fired_rules.json``, also
+        when the run fails or raises.
+        """
+        FIRED.reset()
+        result = None
+        try:
+            result = self._execute()
+            return result
+        finally:
+            calibrations = getattr(self.bees_object.settings, "calibrations", None) or []
+            try:
+                path = write_fired_record(self.output_directory, calibrations)
+            except OSError as e:  # never mask the run's own exception
+                path = None
+                self.logger.warning(f"Could not write the fired-rules record: {e}")
+            self.logger.info(f"Fired rules: {FIRED.counts()} ({path})")
+            if isinstance(result, dict):
+                result["fired_rules"] = FIRED.counts()
+                result["fired_rules_notes"] = FIRED.notes()
+                result["fired_rules_path"] = path
+
+    def _execute(self):
         """
         Execute the BEES kinetic model generation pipeline.
         There are two modes: iterative ( rate-based iterative model enlargement) 

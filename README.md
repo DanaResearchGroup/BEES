@@ -153,6 +153,11 @@ settings:
     - tesa_long_chain_preference
 ```
 
+Each run writes `fired_rules.json` to its output folder: the enabled calibrations, how many
+times each rule fired, and notes. The run result carries the same counts as `fired_rules`.
+Chain-length Km scaling, the acyl-[ACP] thermodynamics substitution, and the [ACP] conserved
+pool are always on, under the same conditions as before. `db/ecoli.csv` is loaded as published.
+
 ## Troubleshooting
 
 **CatPred checkpoints not found (`kcat/`, `km/`).** Set `CATPRED_CHECKPOINT_BASE` to the folder that contains them (usually `../catpred_pipeline/data/pretrained/production`), in `.env.bees` or as an environment variable.

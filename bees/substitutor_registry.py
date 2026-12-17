@@ -14,6 +14,7 @@ from typing import Dict, Optional
 
 from bees.thermodynamics import CompoundSubstitutor
 from bees.cofactors import ACP_SUFFIX, COA_TAIL, ACYL_CHAIN_SMILES
+from bees.fired import FIRED
 
 import logging
 logger = logging.getLogger("BEES")
@@ -69,6 +70,7 @@ class AcylACPSubstitutor(CompoundSubstitutor):
         # (no adenine-ribose-ADP) and the reaction is rejected as unbalanced
         # against the full acyl-CoAs.
         if acyl == "holo":
+            FIRED.hit("acp_coa_thermo_substitution")
             return COA_TAIL
 
         chain = ACYL_CHAIN_SMILES.get(acyl)
@@ -79,6 +81,7 @@ class AcylACPSubstitutor(CompoundSubstitutor):
                     "with acyl-CoA construction (DB form was %r)",
                     label, smiles,
                 )
+            FIRED.hit("acp_coa_thermo_substitution")
             return chain + COA_TAIL
 
         logger.debug(
