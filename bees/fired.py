@@ -1,4 +1,4 @@
-"""Record of which rules and system-specific paths fired in a run (name -> count).
+"""Record of which rules and always-on paths fired in a run (name -> count).
 
 One process-wide record, reset by ``BEES.execute`` at the start of a run and written to
 ``<output_directory>/fired_rules.json`` at its end. Rules are re-applied every enlarger
@@ -16,7 +16,7 @@ FIRED_RULES_FILENAME = "fired_rules.json"
 
 
 class FiredRecord:
-    """Counts per fired name, plus de-duplicated notes on what a switch could not do."""
+    """Counts per fired name, plus de-duplicated notes."""
 
     def __init__(self) -> None:
         self._counts: Counter = Counter()

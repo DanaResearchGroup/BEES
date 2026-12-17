@@ -183,10 +183,5 @@ settings:
   calibrations:
     - fabI_enoyl_reductase_measured_kcat
     - tesa_long_chain_preference
-    # FAS II-shaped paths that are off unless named (BEES runs neutral without them):
-    - hydrophobic_chain_length_km
-    - acp_coa_thermo_substitution
-    - acp_conserved_pool
-    - ecoli_fas_curation
   enzyme_competition: true
   verbose: 20

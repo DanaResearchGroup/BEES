@@ -129,7 +129,7 @@ class BEES():
     def execute(self):
         """Run the pipeline (see ``_execute``) and keep the fired-rules record.
 
-        The record (rule and switched-path name -> count) is reset at the start, returned as
+        The record (rule name -> count) is reset at the start, returned as
         ``result["fired_rules"]`` and written to ``<output_directory>/fired_rules.json``, also
         when the run fails or raises.
         """
@@ -145,7 +145,7 @@ class BEES():
             except OSError as e:  # never mask the run's own exception
                 path = None
                 self.logger.warning(f"Could not write the fired-rules record: {e}")
-            self.logger.info(f"Fired rules and calibration paths: {FIRED.counts()} ({path})")
+            self.logger.info(f"Fired rules: {FIRED.counts()} ({path})")
             if isinstance(result, dict):
                 result["fired_rules"] = FIRED.counts()
                 result["fired_rules_notes"] = FIRED.notes()

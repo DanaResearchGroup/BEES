@@ -293,8 +293,7 @@ def _ecoli_generator(tmp_path, species_labels):
         environment=SimpleNamespace(temperature=None, pH=None),
         settings=SimpleNamespace(
             estimate_kinetics=False, smiles_mode="auto",
-            # The FAS II database as the FAS inputs load it.
-            calibrations=["ecoli_fas_curation", "acp_coa_thermo_substitution"],
+            calibrations=None,
         ),
     )
     gen = ReactionGenerator(bees, Logger(str(tmp_path), None, 0.0), str(tmp_path))

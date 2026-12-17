@@ -28,10 +28,10 @@ class ConservedPool:
     count: Callable[[str], int]
 
 
-# The FAS II acyl-carrier pool; on only with the calibration switch `acp_conserved_pool`.
 ACP_POOL = ConservedPool("[ACP]", "holo-[acp]", lambda lc: lc.count("[acp]"))
 
 DEFAULT_CONSERVED_POOLS: Tuple[ConservedPool, ...] = (
+    ACP_POOL,
     ConservedPool(
         "CoA",
         "coenzyme a",
@@ -44,11 +44,6 @@ DEFAULT_CONSERVED_POOLS: Tuple[ConservedPool, ...] = (
     ConservedPool("NADP+/H", "nadp", lambda lc: 1 if lc in ("nadp", "nadph") else 0),
     ConservedPool("NAD+/H", "nad", lambda lc: 1 if lc in ("nad", "nadh") else 0),
 )
-
-
-def conserved_pools(acp: bool = False) -> Tuple[ConservedPool, ...]:
-    """The default pools, plus the [ACP] pool when the `acp_conserved_pool` switch is on."""
-    return ((ACP_POOL,) if acp else ()) + DEFAULT_CONSERVED_POOLS
 
 
 @dataclass

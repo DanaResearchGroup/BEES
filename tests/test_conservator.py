@@ -3,19 +3,19 @@
 import numpy as np
 import pytest
 
-from bees.conservator import Conservator, ConservedPool, conserved_pools
+from bees.conservator import Conservator, ConservedPool
 
 
 class TestConservator:
     """Regression: donor species must stay nonnegative after pool redistribution.
 
-    The [ACP] pool is the calibration switch `acp_conserved_pool`, so these pass it in.
+    The [ACP] pool is in the default pool list.
     """
 
     def test_donor_negative_only_resets_donor(self):
         labels = ["holo-[ACP]", "malonyl-[ACP]"]
         y = np.array([-0.1, 0.05])
-        out = Conservator(labels, pools=conserved_pools(acp=True)).clip(y)
+        out = Conservator(labels).clip(y)
         assert (out >= -1e-15).all()
         assert out[0] == 0.0
         assert out[1] == 0.05
@@ -23,7 +23,7 @@ class TestConservator:
     def test_acyl_negatives_do_not_make_donor_negative(self):
         labels = ["holo-[ACP]", "malonyl-[ACP]", "butanoyl-[ACP]"]
         y = np.array([0.01, -0.5, -0.5])
-        out = Conservator(labels, pools=conserved_pools(acp=True)).clip(y)
+        out = Conservator(labels).clip(y)
         assert (out >= -1e-15).all()
         assert out[0] == 0.0
         assert out[1] == 0.0
@@ -37,7 +37,7 @@ class TestConservator:
                 [-0.1, -0.99],
             ]
         )
-        out = Conservator(labels, pools=conserved_pools(acp=True)).clip_2d(y)
+        out = Conservator(labels).clip_2d(y)
         assert (out >= -1e-15).all()
         assert out[0, 0] == 0.0
         assert out[0, 1] == 0.0

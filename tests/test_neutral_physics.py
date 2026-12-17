@@ -1,13 +1,11 @@
-"""Neutral engine: with calibrations off, no path shaped by FAS II fires on another system.
+"""Always-on physics paths keep main's conditions, and ecoli.csv loads as published.
 
-Four FAS-shaped paths sit behind names in ``settings.calibrations`` (off by default):
+1. ``hydrophobic_chain_length_km`` scales an acyl Km when a chain length is detected.
+2. ``acp_coa_thermo_substitution`` maps a known acyl-[ACP] label, after any user mapping.
+3. ``acp_conserved_pool`` redistributes the [ACP] pool when such species are present.
+4. A hand-added row and a hand-edited cell in ``ecoli.csv`` both survive loading.
 
-1. ``hydrophobic_chain_length_km`` (rule, reference chain from the FAS priors)
-2. ``acp_coa_thermo_substitution`` (acyl-[ACP] -> acyl-CoA thermo SMILES, ACP SMILES rebuild)
-3. ``acp_conserved_pool`` (the [ACP] conserved pool of the Conservator)
-4. ``ecoli_fas_curation`` (hand-curated FAS rows and cells of db/ecoli.csv)
-
-A run keeps a record of which rules and switched paths fired (name -> count), on the result
+A run keeps a record of which rules and paths fired (name -> count), on the result
 dict and in ``<output>/fired_rules.json``.
 """
 
@@ -25,7 +23,11 @@ import yaml
 
 REPO = Path(__file__).resolve().parents[1]
 FAS_INPUTS = sorted((REPO / "projects" / "fattyAcidSynthesis").glob("*/input.yml"))
-FAS_SHAPED = (
+FAS_CALIBRATIONS = (
+    "fabI_enoyl_reductase_measured_kcat",
+    "tesa_long_chain_preference",
+)
+REMOVED_SWITCHES = (
     "hydrophobic_chain_length_km",
     "acp_coa_thermo_substitution",
     "acp_conserved_pool",
@@ -107,72 +109,55 @@ def _logger(tmp_path):
 # The switch list
 # ---------------------------------------------------------------------------
 
-class TestSwitchList:
-    def test_every_fas_shaped_path_is_a_known_calibration(self, production_rules):
-        from bees.system_switches import known_calibrations
-
-        assert set(FAS_SHAPED) <= set(known_calibrations(production_rules))
-
-    def test_switches_accepted_by_configure_calibrations(self, production_rules):
-        production_rules.configure_calibrations(list(FAS_SHAPED))
-        production_rules.configure_calibrations([])
-
+class TestCalibrationList:
     def test_unknown_name_still_raises(self, production_rules):
         with pytest.raises(ValueError, match="Unknown calibration"):
             production_rules.configure_calibrations(["acp_coa_thermo_substitutio"])
 
-    @pytest.mark.parametrize("calibrations", [None, [], ["fabI_enoyl_reductase_measured_kcat"]])
-    def test_absent_or_empty_means_off(self, calibrations):
-        from bees.system_switches import calibration_enabled
-
-        settings = type("S", (), {"calibrations": calibrations})()
-        for name in FAS_SHAPED[1:]:
-            assert calibration_enabled(settings, name) is False
-
-    def test_named_means_on(self):
-        from bees.system_switches import calibration_enabled
-
-        settings = type("S", (), {"calibrations": ["acp_conserved_pool"]})()
-        assert calibration_enabled(settings, "acp_conserved_pool") is True
-        assert calibration_enabled(None, "acp_conserved_pool") is False
-
-    def test_reading_an_unregistered_switch_raises(self):
-        from bees.system_switches import calibration_enabled
-
-        with pytest.raises(KeyError):
-            calibration_enabled(None, "not_a_switch")
+    def test_chain_length_km_is_not_a_calibration(self, production_rules):
+        with pytest.raises(ValueError, match="always-on physics law"):
+            production_rules.configure_calibrations(["hydrophobic_chain_length_km"])
 
     @pytest.mark.parametrize("path", FAS_INPUTS, ids=lambda p: p.parent.name)
-    def test_fas_inputs_name_the_fas_switches(self, path):
+    def test_fas_inputs_keep_the_fits_and_drop_the_switches(self, path):
         cal = yaml.safe_load(path.read_text())["settings"]["calibrations"]
-        for name in FAS_SHAPED:
-            assert name in cal, f"{path.parent.name} must keep {name} on"
+        for name in FAS_CALIBRATIONS:
+            assert name in cal, f"{path.parent.name} must keep {name}"
+        for name in REMOVED_SWITCHES:
+            assert name not in cal, f"{path.parent.name} must not list {name}"
 
 
 # ---------------------------------------------------------------------------
 # 1. hydrophobic_chain_length_km
 # ---------------------------------------------------------------------------
 
-class TestHydrophobicSwitch:
-    def test_is_a_calibration_off_by_default(self, production_rules):
+class TestHydrophobicChainLength:
+    def test_is_an_always_on_law(self, production_rules):
         rule = production_rules.by_name("hydrophobic_chain_length_km")
         production_rules.configure_calibrations([])
-        assert rule.kind == "calibration"
-        assert rule.enabled is False
+        assert rule.kind == "law"
+        assert rule.enabled is True
 
-    def test_does_not_scale_a_non_fas_acyl_km_when_off(self, production_rules, fresh_record):
+    def test_scales_an_acyl_km_and_records_it(self, production_rules, fresh_record):
         production_rules.configure_calibrations([])
-        rxn = _acyl_coa_reaction()
-        production_rules.apply_all([rxn])
-        assert rxn.kinetics.km_per_substrate["decanoyl-CoA"] == pytest.approx(0.05)
-        assert fresh_record.counts().get("hydrophobic_chain_length_km", 0) == 0
-
-    def test_scales_and_is_recorded_when_on(self, production_rules, fresh_record):
-        production_rules.configure_calibrations(["hydrophobic_chain_length_km"])
         rxn = _acyl_coa_reaction()
         production_rules.apply_all([rxn])
         assert rxn.kinetics.km_per_substrate["decanoyl-CoA"] < 0.05
         assert fresh_record.counts()["hydrophobic_chain_length_km"] == 1
+
+    def test_does_not_scale_a_substrate_with_no_acyl_chain(self, production_rules, fresh_record):
+        production_rules.configure_calibrations([])
+        rxn = FakeReaction(
+            stoichiometry={"ethanol": -1, "acetaldehyde": 1},
+            kinetics=FakeKinetics(
+                kcat=1.0,
+                km_per_substrate={"ethanol": 0.2},
+                compound_smiles={"ethanol": "CCO"},
+            ),
+        )
+        production_rules.apply_all([rxn])
+        assert rxn.kinetics.km_per_substrate["ethanol"] == pytest.approx(0.2)
+        assert fresh_record.counts().get("hydrophobic_chain_length_km", 0) == 0
 
 
 # ---------------------------------------------------------------------------
@@ -180,56 +165,46 @@ class TestHydrophobicSwitch:
 # ---------------------------------------------------------------------------
 
 class TestAcpCoaSubstitution:
-    def test_substitutor_off_by_default(self, fresh_record):
-        from bees.substitutor_registry import AcylACPSubstitutor
-
-        sub = AcylACPSubstitutor()
-        assert sub.substitute("decanoyl-[ACP]", "CC") is None
-        assert sub.substitute("holo-[ACP]", None) is None
-        assert fresh_record.counts().get("acp_coa_thermo_substitution", 0) == 0
-
-    def test_substitutor_keeps_user_mappings_when_off(self):
-        from bees.substitutor_registry import AcylACPSubstitutor
-
-        sub = AcylACPSubstitutor(extra_mappings={"X-[ACP]": "CCO"})
-        assert sub.substitute("x-[acp]", None) == "CCO"
-
-    def test_substitutor_on_builds_acyl_coa_and_records(self, fresh_record):
+    def test_builds_acyl_coa_and_records_it(self, fresh_record):
         from bees.cofactors import ACYL_CHAIN_SMILES, COA_TAIL
         from bees.substitutor_registry import AcylACPSubstitutor
 
-        sub = AcylACPSubstitutor(acp_to_coa=True)
+        sub = AcylACPSubstitutor()
         assert sub.substitute("decanoyl-[ACP]", "CC") == ACYL_CHAIN_SMILES["decanoyl"] + COA_TAIL
         assert sub.substitute("holo-[ACP]", None) == COA_TAIL
         assert fresh_record.counts()["acp_coa_thermo_substitution"] == 2
 
-    def test_enlarger_builds_substitutor_from_the_switch(self):
+    def test_user_mapping_wins_and_a_non_acp_label_is_unchanged(self, fresh_record):
+        from bees.substitutor_registry import AcylACPSubstitutor
+
+        sub = AcylACPSubstitutor(extra_mappings={"decanoyl-[ACP]": "CCO"})
+        assert sub.substitute("decanoyl-[ACP]", "CC") == "CCO"
+        assert sub.substitute("decanoyl-CoA", "CC") is None
+        assert sub.substitute("notanacyl-[ACP]", "CC") is None
+        assert fresh_record.counts().get("acp_coa_thermo_substitution", 0) == 0
+
+    def test_enlarger_builds_the_substitutor(self):
         from types import SimpleNamespace
 
         from bees.enlarger import IterativeEnlarger
 
-        for cal, expect in (([], None), (["acp_coa_thermo_substitution"], "set")):
-            fake = SimpleNamespace(bees_object=SimpleNamespace(
-                settings=SimpleNamespace(calibrations=cal, thermo_smiles_substitutions=None)))
-            sub = IterativeEnlarger._build_substitutor(fake)
-            got = sub.substitute("decanoyl-[ACP]", None)
-            assert (got is None) if expect is None else (got is not None)
+        fake = SimpleNamespace(bees_object=SimpleNamespace(
+            settings=SimpleNamespace(calibrations=[], thermo_smiles_substitutions={"decanoyl-[ACP]": "CCO"})))
+        sub = IterativeEnlarger._build_substitutor(fake)
+        assert sub.substitute("decanoyl-[ACP]", None) == "CCO"
+        assert sub.substitute("hexanoyl-[ACP]", None) is not None
 
-    def test_db_loader_keeps_db_smiles_when_off(self, tmp_path, fresh_record):
-        from db.reaction_database import ReactionDatabase
-
-        db = ReactionDatabase(_logger(tmp_path))
-        smiles = {"decanoyl-[ACP]": "CCCCCCCCCC(=O)S*"}
-        assert db._correct_acp_smiles(dict(smiles)) == smiles
-        assert fresh_record.counts().get("acp_coa_thermo_substitution", 0) == 0
-
-    def test_db_loader_rebuilds_when_on(self, tmp_path, fresh_record):
+    def test_db_loader_rebuilds_a_known_acyl_and_keeps_other_smiles(self, tmp_path, fresh_record):
         from bees.cofactors import ACYL_CHAIN_SMILES, PPANT_HANDLE
         from db.reaction_database import ReactionDatabase
 
-        db = ReactionDatabase(_logger(tmp_path), acp_smiles_correction=True)
-        out = db._correct_acp_smiles({"decanoyl-[ACP]": "CCCCCCCCCC(=O)S*"})
+        db = ReactionDatabase(_logger(tmp_path))
+        out = db._correct_acp_smiles({
+            "decanoyl-[ACP]": "CCCCCCCCCC(=O)S*",
+            "ethanol": "CCO",
+        })
         assert out["decanoyl-[ACP]"] == ACYL_CHAIN_SMILES["decanoyl"] + PPANT_HANDLE
+        assert out["ethanol"] == "CCO"
         assert fresh_record.counts()["acp_coa_thermo_substitution"] == 1
 
 
@@ -240,43 +215,29 @@ class TestAcpCoaSubstitution:
 class TestAcpPool:
     LABELS = ["holo-[ACP]", "malonyl-[ACP]"]
 
-    def test_default_pools_have_no_acp(self, fresh_record):
+    def test_default_pools_redistribute_acp(self, fresh_record):
         from bees.conservator import Conservator
 
         out = Conservator(self.LABELS).clip(np.array([0.5, -0.2]))
-        # No pool: the negative acyl-ACP is clipped, the carrier is not drawn down.
-        assert out[0] == 0.5 and out[1] == 0.0
-        assert fresh_record.counts().get("acp_conserved_pool", 0) == 0
-
-    def test_switch_restores_the_pool(self, fresh_record):
-        from bees.conservator import Conservator, conserved_pools
-
-        out = Conservator(self.LABELS, pools=conserved_pools(acp=True)).clip(np.array([0.5, -0.2]))
         assert out[0] == pytest.approx(0.3) and out[1] == 0.0
         assert fresh_record.counts()["acp_conserved_pool"] == 1
 
-    def test_simulator_reads_the_switch_from_rate_law_options(self):
-        from bees.core_edge_model import RateLawOptions
+    def test_no_acp_species_leaves_the_pool_idle(self, fresh_record):
+        from bees.conservator import Conservator
 
-        assert RateLawOptions().acp_conserved_pool is False
+        out = Conservator(["ethanol", "acetaldehyde"]).clip(np.array([-0.2, 0.4]))
+        assert out[0] == 0.0 and out[1] == 0.4
+        assert fresh_record.counts().get("acp_conserved_pool", 0) == 0
 
-    @pytest.mark.parametrize("switch", [False, True], ids=["switch-off", "switch-on"])
-    def test_depletion_gate_acts_with_the_switch_off_and_on(self, switch, fresh_record):
-        """Upstream's depletion gate has no switch: AcpS stops at apo-[ACP] depletion either way.
-
-        The gate acts in the rate, before the Conservator clips the state; the switch only
-        decides whether the [ACP] pool is redistributed at clip time.
-        """
+    def test_depletion_gate_acts_with_the_default_pool(self, fresh_record):
+        """The depletion gate acts in the rate, before the Conservator clips the state."""
         from unittest.mock import MagicMock
 
-        from bees.core_edge_model import RateLawOptions
         from bees.simulator import ODESimulator
         from test_depletion_gate import _acp_model
 
-        model = _acp_model()
-        model.rate_law_options = RateLawOptions(acp_conserved_pool=switch)
         logger = MagicMock()
-        result = ODESimulator(model, logger=logger).simulate(end_time=3000.0)
+        result = ODESimulator(_acp_model(), logger=logger).simulate(end_time=3000.0)
 
         assert result.success
         idx = {lab.lower(): i for i, lab in enumerate(result.species_labels)}
@@ -285,8 +246,7 @@ class TestAcpPool:
         assert apo[-1] < 1e-5
         np.testing.assert_allclose(total, 0.01, rtol=1e-6)
         assert any("no Km" in str(c) for c in logger.warning.call_args_list)
-        fired = fresh_record.counts().get("acp_conserved_pool", 0)
-        assert (fired > 0) is switch
+        assert fresh_record.counts().get("acp_conserved_pool", 0) > 0
 
 
 # ---------------------------------------------------------------------------
@@ -334,66 +294,19 @@ def _write_ecoli(tmp_path, name="ecoli.csv"):
     return path, added[0], ex, smiles
 
 
-class TestEcoliCuration:
-    def test_off_removes_added_rows_and_reverts_cells(self, tmp_path, fresh_record):
-        from db.reaction_database import ReactionDatabase
-
-        path, added, ex, smiles = _write_ecoli(tmp_path)
-        db = ReactionDatabase(_logger(tmp_path))
-        assert db.load_from_csv(str(path)) == 2
-        reactions = {r.reaction_string for r in db.reactions}
-        assert added["reaction"] not in reactions
-        edited = next(r for r in db.reactions if r.ec_number == "EC 4.2.1.11")
-        got = (edited.compound_smiles or {}).get(ex["key"])
-        assert got != json.loads(ex["value"])
-        assert got == smiles.get(ex["key"])
-        assert fresh_record.counts().get("ecoli_fas_curation", 0) == 0
-        assert any("14" in n and "not restored" in n for n in fresh_record.notes())
-
-    def test_on_keeps_curation_and_records(self, tmp_path, fresh_record):
+class TestEcoliLoad:
+    def test_keeps_an_added_row_and_an_edited_cell(self, tmp_path, fresh_record):
         from db.reaction_database import ReactionDatabase
 
         path, added, ex, _smiles = _write_ecoli(tmp_path)
-        db = ReactionDatabase(_logger(tmp_path), fas_curation=True)
-        assert db.load_from_csv(str(path)) == 3
-        edited = next(r for r in db.reactions if r.ec_number == "EC 4.2.1.11")
-        assert edited.compound_smiles[ex["key"]] == json.loads(ex["value"])
-        assert fresh_record.counts()["ecoli_fas_curation"] == 2
-
-    def test_other_database_files_untouched(self, tmp_path, fresh_record):
-        from db.reaction_database import ReactionDatabase
-
-        path, *_ = _write_ecoli(tmp_path, name="db.csv")
         db = ReactionDatabase(_logger(tmp_path))
         assert db.load_from_csv(str(path)) == 3
+        reactions = {r.reaction_string for r in db.reactions}
+        assert added["reaction"] in reactions
+        edited = next(r for r in db.reactions if r.ec_number == "EC 4.2.1.11")
+        assert edited.compound_smiles[ex["key"]] == json.loads(ex["value"])
         assert fresh_record.counts().get("ecoli_fas_curation", 0) == 0
         assert fresh_record.notes() == []
-
-    def test_off_reverts_only_cells_that_hold_the_curated_value(self, tmp_path, caplog):
-        from db.ecoli_curation import apply_curation_switch
-
-        path, _added, ex, smiles = _write_ecoli(tmp_path)
-        with open(path, newline="") as f:
-            plain, _added_row, curated = list(csv.DictReader(f))
-        user_value = "OC(=O)C(O)COP(O)(O)=O"
-        assert user_value not in (json.loads(ex["value"]), smiles.get(ex["key"]))
-        user_edit = dict(curated, compound_smiles=json.dumps({ex["key"]: user_value}))
-
-        with caplog.at_level("WARNING", logger="BEES"):
-            out, n_curated = apply_curation_switch([plain, user_edit], enabled=False)
-        assert json.loads(out[1]["compound_smiles"]) == {ex["key"]: user_value}
-        assert n_curated == 0
-        warnings = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
-        assert len(warnings) == 1
-        assert ex["index"] in warnings[0] and ex["key"] in warnings[0]
-        assert user_value not in warnings[0]
-
-        caplog.clear()
-        with caplog.at_level("WARNING", logger="BEES"):
-            out, n_curated = apply_curation_switch([plain, curated], enabled=False)
-        assert json.loads(out[1]["compound_smiles"]) == {ex["key"]: smiles[ex["key"]]}
-        assert n_curated == 1
-        assert not [r for r in caplog.records if r.levelname == "WARNING"]
 
 
 # ---------------------------------------------------------------------------
@@ -497,8 +410,8 @@ def test_minimal_calibrations_off_fires_no_fas_path(tmp_path, monkeypatch, fresh
     # Not vacuous: the always-on laws did run on this model.
     assert on_disk["fired"].get("dgr_irreversibility", 0) + on_disk["fired"].get(
         "haldane_reverse_kcat", 0) > 0
-    for name in FAS_SHAPED:
-        assert name not in on_disk["fired"], f"{name} fired with calibrations off"
+    for name in REMOVED_SWITCHES:
+        assert name not in on_disk["fired"], f"{name} fired without an acyl or ACP species"
 
 
 def test_fired_record_written_when_the_run_raises(tmp_path, monkeypatch, fresh_record):

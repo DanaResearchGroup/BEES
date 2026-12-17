@@ -175,7 +175,7 @@ def test_chain_length_km_scales_once_per_reaction(monkeypatch):
     _estimator, by_enzyme = _generate_pair()
     load_rules()
     monkeypatch.setattr(RULES, "_baselines", {})
-    RULES.configure_calibrations(["hydrophobic_chain_length_km"])
+    RULES.configure_calibrations([])
     try:
         RULES.apply_all([by_enzyme["FabA"], by_enzyme["FabZ"]])
     finally:

@@ -144,20 +144,10 @@ settings:
     - tesa_long_chain_preference
 ```
 
-With `calibrations` absent or empty, BEES runs neutral: no path shaped by one biological
-system acts on another system's input. These paths are shaped by fatty-acid synthesis II
-(FAS II) and run only when named in `calibrations` (the FAS inputs name them):
-
-| Name | What it does when named |
-|---|---|
-| `hydrophobic_chain_length_km` | Scales acyl Kms by chain length (reference chain 2, from the FAS II priors). |
-| `acp_coa_thermo_substitution` | Gives acyl-[ACP] labels the acyl-CoA SMILES for thermodynamics, and rebuilds acyl-[ACP] SMILES in the database loader from the FAS II acyl tables. |
-| `acp_conserved_pool` | Adds the `[ACP]` conserved pool (donor holo-[ACP]) to the negative-concentration projection. |
-| `ecoli_fas_curation` | Keeps the hand curation of `db/ecoli.csv`. Off, the loader removes the 54 hand-added FAS rows and reverts the hand-edited SMILES cells that still hold their curated value (a cell edited since the build is left as written and logged). The 14 hand-dropped rows cannot be restored: they need the 2026-04-20 UniProt file. |
-
 Each run writes `fired_rules.json` to its output folder: the enabled calibrations, how many
-times each rule or switched path fired, and notes on what a switch could not do. The run
-result carries the same counts as `fired_rules`.
+times each rule fired, and notes. The run result carries the same counts as `fired_rules`.
+Chain-length Km scaling, the acyl-[ACP] thermodynamics substitution, and the [ACP] conserved
+pool are always on, under the same conditions as before. `db/ecoli.csv` is loaded as published.
 
 ## Troubleshooting
 

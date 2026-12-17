@@ -26,7 +26,7 @@ from bees.flux_calculator import (
     missing_km_reactants,
     rate_law_spec,
 )
-from bees.conservator import Conservator, conserved_pools
+from bees.conservator import Conservator
 from bees.reaction_generator import reaction_signature
 
 _OLD_MODEL_NOTED = False
@@ -676,11 +676,7 @@ class ODESimulator:
             options=self.options,
         )
         self._warn_depletion_gates(rhs)
-        conservator = Conservator(
-            species_labels,
-            pools=conserved_pools(getattr(self.options, "acp_conserved_pool", False)),
-            logger=self.logger,
-        )
+        conservator = Conservator(species_labels, logger=self.logger)
 
         if self.logger:
             self.logger.debug(
@@ -783,11 +779,7 @@ class ODESimulator:
             options=self.options,
         )
         self._warn_depletion_gates(rhs)
-        conservator = Conservator(
-            species_labels,
-            pools=conserved_pools(getattr(self.options, "acp_conserved_pool", False)),
-            logger=self.logger,
-        )
+        conservator = Conservator(species_labels, logger=self.logger)
 
         # dlnaccum signature is reaction_signature (includes enzyme).
         edge_rxn_sigs: List[Tuple[str, Tuple[str, ...], Tuple[str, ...]]] = []

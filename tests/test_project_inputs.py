@@ -12,7 +12,6 @@ import yaml
 
 from bees.common import BEES_PATH
 from bees.rules import load_rules
-from bees.system_switches import known_calibrations
 from bees.schema import InputBase
 
 _INPUTS = sorted(
@@ -30,6 +29,10 @@ def test_project_input_validates(path):
     with open(path) as fh:
         data = yaml.safe_load(fh)
     parsed = InputBase(**data)
-    known = known_calibrations(load_rules())
+    rules = load_rules()
     for name in parsed.settings.calibrations or []:
-        assert name in known, f"unknown calibration {name!r}"
+        rules.by_name(name)
+    if f"{os.sep}fattyAcidSynthesis{os.sep}" in path:
+        named = set(parsed.settings.calibrations or [])
+        assert "fabI_enoyl_reductase_measured_kcat" in named
+        assert "tesa_long_chain_preference" in named

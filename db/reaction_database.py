@@ -76,19 +76,7 @@ def _row_is_this_enzyme(reaction: KineticData, enzyme_label: Optional[str]) -> b
 class ReactionDatabase:
     """Load/query enzyme reactions from CSV."""
     
-    def __init__(
-        self,
-        logger: Logger,
-        ontology: Optional[Dict[str, List[str]]] = None,
-        acp_smiles_correction: bool = False,
-        fas_curation: bool = False,
-    ):
-        """
-        acp_smiles_correction: calibration switch `acp_coa_thermo_substitution` (rebuild
-            acyl-[ACP] SMILES from the FAS II acyl tables). Off by default.
-        fas_curation: calibration switch `ecoli_fas_curation` (keep the hand curation of
-            db/ecoli.csv). Off by default; other database files are not affected.
-        """
+    def __init__(self, logger: Logger, ontology: Optional[Dict[str, List[str]]] = None):
         if not isinstance(logger, Logger):
             raise TypeError(
                 f"logger must be a BEES Logger instance, got {type(logger).__name__}. "
@@ -101,8 +89,6 @@ class ReactionDatabase:
         self.source_file: Optional[str] = None
         self.logger = logger
         self.ontology = ontology or {}
-        self.acp_smiles_correction = bool(acp_smiles_correction)
-        self.fas_curation = bool(fas_curation)
     
     def load_from_csv(self, csv_path: str) -> int:
         """Load reactions from CSV; return count."""
@@ -115,18 +101,17 @@ class ReactionDatabase:
         
         try:
             with open(csv_path, 'r') as f:
-                rows = list(csv.DictReader(f))
-            rows = self._apply_ecoli_curation_switch(csv_path, rows)
-            for row in rows:
-                self.data.append(row)
-                
-                # Parse row into KineticData object
-                try:
-                    kinetic_data = self._parse_row(row, len(self.reactions) + 2)
-                    self.reactions.append(kinetic_data)
-                except Exception as e:
-                    self.logger.warning(f"Failed to parse row in {csv_path}: {row}. Error: {e}")
-                    continue
+                reader = csv.DictReader(f)
+                for row in reader:
+                    self.data.append(row)
+                    
+                    # Parse row into KineticData object
+                    try:
+                        kinetic_data = self._parse_row(row, len(self.reactions) + 2)
+                        self.reactions.append(kinetic_data)
+                    except Exception as e:
+                        self.logger.warning(f"Failed to parse row in {csv_path}: {row}. Error: {e}")
+                        continue
             
             self._ec_index = {}
             for rxn in self.reactions:
@@ -137,26 +122,6 @@ class ReactionDatabase:
             
         except Exception as e:
             raise ValueError(f"Error reading CSV file {csv_path}: {e}")
-
-    def _apply_ecoli_curation_switch(
-        self, csv_path: str, rows: List[Dict[str, Any]]
-    ) -> List[Dict[str, Any]]:
-        """Switch `ecoli_fas_curation`: drop the FAS hand curation of db/ecoli.csv when off."""
-        from db.ecoli_curation import DROPPED_ROWS_NOTE, apply_curation_switch, is_ecoli_db
-
-        if not is_ecoli_db(csv_path):
-            return rows
-        kept, n_curated = apply_curation_switch(rows, self.fas_curation)
-        if self.fas_curation:
-            FIRED.hit("ecoli_fas_curation", n_curated)
-        else:
-            FIRED.note(DROPPED_ROWS_NOTE)
-            self.logger.info(
-                f"ecoli_fas_curation off: {len(rows) - len(kept)} hand-added rows removed and "
-                f"hand-edited SMILES cells reverted in {os.path.basename(csv_path)}; "
-                f"the 14 hand-dropped rows are not restored."
-            )
-        return kept
 
     def _parse_row(self, row: Dict[str, Any], row_index: int) -> KineticData:
         """Parse a single CSV row into a KineticData object."""
@@ -242,11 +207,10 @@ class ReactionDatabase:
     ) -> Optional[Dict[str, str]]:
         """Rebuild ACP-thioester SMILES from ACYL_CHAIN_SMILES + PPANT_HANDLE.
 
-        ACP-pathway identity fix (FAS-II style labels), on only with the calibration
-        switch `acp_coa_thermo_substitution` (``acp_smiles_correction``). No-op unless the
+        ACP-pathway identity fix (FAS-II style labels). No-op unless the
         compound name ends with ACP_SUFFIX and the acyl prefix is in the table.
         """
-        if not compound_smiles or not self.acp_smiles_correction:
+        if not compound_smiles:
             return compound_smiles
         corrected: Dict[str, str] = {}
         for name, smi in compound_smiles.items():

@@ -23,7 +23,6 @@ from bees.common import (
 )
 from bees.cofactors import GENERAL_COFACTORS, COFACTORS_ALWAYS_AVAILABLE
 from bees.cofactors import get_coenzyme_like_flags
-from bees.system_switches import calibration_enabled
 from bees.reaction_utils import (
     get_ec_aliases,
     validate_reaction_reactants
@@ -101,13 +100,7 @@ class ReactionGenerator:
     def load_kinetic_database(self, db_path: str, ontology: Optional[Dict[str, List[str]]] = None) -> int:
         """Load kinetic database from CSV file."""
         self.logger.info(f"Loading kinetic database from {db_path}")
-        settings = getattr(self.bees_object, "settings", None)
-        self.kinetic_db = ReactionDatabase(
-            logger=self.logger,
-            ontology=ontology,
-            acp_smiles_correction=calibration_enabled(settings, "acp_coa_thermo_substitution"),
-            fas_curation=calibration_enabled(settings, "ecoli_fas_curation"),
-        )
+        self.kinetic_db = ReactionDatabase(logger=self.logger, ontology=ontology)
         num_reactions = self.kinetic_db.load_from_csv(db_path)
         summary = self.kinetic_db.summary()
         self.logger.info(f"Database loaded: {summary['total_reactions']} reactions, "
